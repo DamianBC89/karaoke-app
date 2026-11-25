@@ -18,6 +18,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import motor
@@ -106,23 +107,36 @@ def cambiar(c, **kw):
         return m
 
 
+def compactar(c):
+    with render:
+        if moviendo.is_set() or not (c / "meta.json").exists():
+            return
+        try:
+            motor.compactar(c)
+        except Exception:  # no estorba para cantar; se reintenta al abrir la app
+            traceback.print_exc()
+
+
 def trabajador():
     while True:
         c = cola.get()
         try:
             if not (c / "meta.json").exists():
                 continue
+            if leer(c).get("estado") == "lista":  # canción de antes: solo adelgazarla
+                compactar(c)
+                continue
             if not list(c.glob("original.*")):
                 cambiar(c, estado="procesando", paso="Bajando el audio de YouTube")
                 motor.bajar_youtube(leer(c)["video"], c)
-            if not (c / "completa.flac").exists():
+            if not leer(c).get("separada") and not (c / "completa.flac").exists():
                 cambiar(c, estado="procesando", paso="Leyendo el audio")
                 motor.convertir(next(c.glob("original.*")), c)
             # pista.flac se escribe al final: si existe y la canción quedó medida, la separación terminó
             if not leer(c).get("separada"):
                 cambiar(c, estado="procesando", paso="Quitando la voz")
                 motor.separar(c)
-                cambiar(c, separada=True, duracion=motor.duracion(c / "pista.flac"))
+                cambiar(c, separada=True, duracion=motor.duracion(motor.pista(c)))
             if "rango" not in leer(c):
                 cambiar(c, estado="procesando", paso="Reconociendo el tono")
                 tono_cancion(c)
@@ -130,6 +144,7 @@ def trabajador():
             letra = motor.sincronizar(c, m.get("letra", ""), m["idioma"])
             escribir(c / "letra.json", letra)
             cambiar(c, estado="lista", paso="", error="")
+            compactar(c)
         except Exception as e:
             traceback.print_exc()
             if (c / "meta.json").exists():
@@ -428,6 +443,11 @@ def nueva_toma(i: str, audio: UploadFile = File(...), tono: int = Form(0), retra
         shutil.copyfileobj(audio.file, f)
     meta = dict(id=t, tono=tono, creada=time.time(), retraso=retraso, duracion=motor.duracion(d / f"{t}.wav"))
     escribir(d / f"{t}.json", meta)
+    with render:
+        try:
+            motor._cambiar_por(d / f"{t}.wav", d / f"{t}.flac", "-c:a", "flac")
+        except RuntimeError:
+            traceback.print_exc()  # se queda el WAV
     return meta
 
 
@@ -453,20 +473,20 @@ def mezcla(i: str, t: str, a: dict, exportar: bool = False):
     m = leer(c)
     with render:
         base = motor.con_tono(c, d["tono"]) if m.get("separada") else None
-        motor.mezclar(base, j.with_suffix(".wav"), sal, retraso, voz, pista, ef)
+        motor.mezclar(base, next(p for p in (j.with_suffix(".flac"), j.with_suffix(".wav")) if p.exists()), sal, retraso, voz, pista, ef)
         d.update(retraso=retraso, voz=voz, pista=pista, efectos=ef)
         escribir(j, d)
         if exportar:
             p = libre(f"{nombre(m)} - mi voz", ".mp3")
-            shutil.copy2(sal, p)
+            sal.replace(p) if sal.drive == p.drive else shutil.copy2(sal, p)
             return {"archivo": p.name}
-    return FileResponse(sal, media_type="audio/mpeg")
+    return FileResponse(sal, media_type="audio/mpeg", background=BackgroundTask(motor._borrar, sal))
 
 
 @app.delete("/api/canciones/{i}/tomas/{t}")
 def borrar_toma(i: str, t: str):
     _, j = toma(i, t)
-    for e in (".json", ".wav", ".mp3"):
+    for e in (".json", ".wav", ".flac", ".mp3"):
         j.with_suffix(e).unlink(missing_ok=True)
     return {}
 
@@ -495,6 +515,8 @@ if __name__ == "__main__":
                         error="Este video todavía no es karaoke. Pulsa Reintentar para convertirlo.")
             if leer(p.parent).get("estado") == "procesando":
                 encolar(p.parent)
+            elif leer(p.parent).get("estado") == "lista":
+                cola.put(p.parent)
         threading.Thread(target=trabajador, daemon=True).start()
         if abrir:
             threading.Timer(1.5, webbrowser.open, [url]).start()

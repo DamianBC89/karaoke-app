@@ -8,6 +8,7 @@ App local de Damián. Doble clic en `Karaoke.cmd`; abre http://localhost:8765. S
 - Tono: torchcrepe saca la nota más grave y aguda de la voz; con las voces guardadas en «Mi voz» la app sugiere cuánto subir o bajar.
 - Efectos: `EFECTOS` en `motor.py` (límites) y `FABRICA`/`PRESETS` en `web/app.js`; los nombres van iguales en los dos.
 - Pruebas sin tocar la biblioteca: variables `KARAOKE_DIR`, `KARAOKE_PUERTO`, `KARAOKE_SIN_NAVEGADOR`.
+- Peso: al terminar, `motor.compactar` deja original, `pista.m4a` (256k), `voz16.flac` y la letra; lo demás se regenera. También adelgaza las canciones viejas al abrir la app.
 
 ## Instalar de cero (Windows, ffmpeg en el PATH)
 

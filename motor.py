@@ -41,6 +41,49 @@ def convertir(origen: Path, carpeta: Path):
     _a_salida(carpeta / "completa.flac", "-i", origen, "-vn", "-map", "0:a:0", "-ar", SR, "-ac", 2)
 
 
+def pista(c: Path) -> Path:
+    return c / "pista.m4a" if (c / "pista.m4a").exists() else c / "pista.flac"
+
+
+def voz_sola(c: Path) -> Path:
+    return c / "voz16.flac" if (c / "voz16.flac").exists() else c / "voz.flac"
+
+
+def _cambiar_por(viejo: Path, nuevo: Path, *args):
+    """Convierte, comprueba que dure lo mismo, y solo entonces borra el viejo."""
+    if not nuevo.exists():
+        _a_salida(nuevo, "-i", viejo, "-map", "0:a:0", "-vn", *args)
+    if abs(duracion(nuevo) - duracion(viejo)) > 0.3:
+        nuevo.unlink()
+        raise RuntimeError(f"{nuevo.name} no quedó completo; se conserva {viejo.name}")
+    _borrar(viejo)
+
+
+def _borrar(p: Path):
+    try:
+        p.unlink(missing_ok=True)
+    except PermissionError:  # se está reproduciendo; se borra la próxima vez
+        pass
+
+
+def compactar(c: Path):
+    """Deja solo lo necesario para cantar, cambiar tono y volver a sincronizar."""
+    if (c / "pista.flac").exists():
+        _cambiar_por(c / "pista.flac", c / "pista.m4a", "-ar", SR, "-c:a", "aac", "-b:a", "256k")
+    if (c / "voz.flac").exists():
+        _cambiar_por(c / "voz.flac", c / "voz16.flac", "-ac", 1, "-ar", 16000, "-sample_fmt", "s16")
+    for p in c.glob("original.*"):
+        if p.stat().st_size > 20e6 and p.suffix != ".m4a":
+            portada(p, None, c / "portada.jpg") if not (c / "portada.jpg").exists() else None
+            _cambiar_por(p, c / "original.m4a", "-ar", SR, "-ac", 2, "-c:a", "aac", "-b:a", "256k")
+    for p in (c / "tomas").glob("*.wav"):
+        if p.with_suffix(".json").exists():
+            _cambiar_por(p, p.with_suffix(".flac"), "-c:a", "flac")
+    # Lo demás se vuelve a generar en segundos cuando se pide.
+    for p in [c / "completa.flac", c / "completa.m4a", c / "video.ass", *c.glob("tono_*.m4a"), *c.glob("karaoke_*.mp4"), *(c / "tomas").glob("*.mp3")]:
+        _borrar(p)
+
+
 def separar(carpeta: Path):
     import soundfile as sf
     import torch
@@ -79,7 +122,7 @@ def sincronizar(carpeta: Path, letra: str, idioma: str):
     gpu = torch.cuda.is_available()
     modelo = stable_whisper.load_faster_whisper("large-v3", device="cuda" if gpu else "cpu",
                                                 compute_type="float16" if gpu else "int8")
-    voz = _mono16k(carpeta / "voz.flac")
+    voz = _mono(voz_sola(carpeta))
     lineas_txt = limpiar_letra(letra)
     if lineas_txt:
         res = modelo.align(voz, "\n".join(lineas_txt), language=idioma, original_split=True, verbose=None)
@@ -100,13 +143,13 @@ def sincronizar(carpeta: Path, letra: str, idioma: str):
     if not lineas:
         raise RuntimeError("No encontré voz cantada. Pega la letra y vuelve a sincronizar.")
     quitar_silencios(lineas, voz)
-    return normalizar(lineas, duracion(carpeta / "pista.flac"))
+    return normalizar(lineas, duracion(pista(carpeta)))
 
 
-def _mono16k(p: Path):
+def _mono(p: Path, sr=16000):
     """Con ffmpeg y no con PyAV: la versión nueva de PyAV rompe a faster-whisper."""
     import numpy as np
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
                        capture_output=True, check=True)
     return np.frombuffer(r.stdout, np.float32).copy()
 
@@ -183,12 +226,16 @@ def normalizar(lineas, dur):
 
 def con_tono(carpeta: Path, n: int, voz=False) -> Path:
     if voz:
-        base, destino, n = carpeta / "completa.flac", carpeta / "completa.m4a", 0
+        base, destino, n = next(carpeta.glob("original.*")), carpeta / "completa.m4a", 0
     else:
-        base, destino = carpeta / "pista.flac", carpeta / f"tono_{n:+d}.m4a"
+        base, destino = pista(carpeta), carpeta / f"tono_{n:+d}.m4a"
+        if n == 0 and base.suffix == ".m4a":
+            return base
     if not destino.exists():
         filtro = ["-af", f"rubberband=pitch={2 ** (n / 12):.8f}:pitchq=quality"] if n else []
-        _a_salida(destino, "-i", base, *filtro, "-ar", SR, "-c:a", "aac", "-b:a", "224k")
+        for p in carpeta.glob("tono_*.m4a"):  # solo se guarda el último tono usado
+            _borrar(p)
+        _a_salida(destino, "-i", base, "-map", "0:a:0", "-vn", *filtro, "-ar", SR, "-c:a", "aac", "-b:a", "224k")
     return destino
 
 
@@ -265,7 +312,7 @@ def analizar_tono(carpeta: Path) -> dict:
     import torch
     import torchcrepe
     gpu = torch.cuda.is_available()
-    voz = torch.from_numpy(_mono16k(carpeta / "voz.flac"))[None]
+    voz = torch.from_numpy(_mono(voz_sola(carpeta)))[None]
     f, per = torchcrepe.predict(voz, 16000, 160, 60, 1100, "full" if gpu else "tiny", batch_size=512,
                                 device="cuda" if gpu else "cpu", return_periodicity=True,
                                 decoder=torchcrepe.decode.weighted_argmax)
@@ -283,7 +330,7 @@ def analizar_tono(carpeta: Path) -> dict:
     r = {"lo": None, "hi": None, "tonalidad": None, "menor": False}
     if len(notas) > 200:
         r["lo"], r["hi"] = (int(round(float(x))) for x in np.percentile(notas, [2, 98]))
-    y, sr = librosa.load(carpeta / "pista.flac", sr=22050)
+    y, sr = _mono(pista(carpeta), 22050), 22050
     c = librosa.feature.chroma_cqt(y=y, sr=sr).mean(1)
     may = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
     men = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
