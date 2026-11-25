@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="#e0246e"/>
+  <!-- micrófono -->
+  <g transform="rotate(38 128 128)">
+    <path d="M104 118h48l-11 92a13 13 0 0 1-26 0z" fill="#fff"/>
+    <rect x="92" y="102" width="72" height="18" rx="9" fill="#ffd633"/>
+    <path d="M92 94a36 48 0 1 1 72 0z" fill="#fff"/>
+  </g>
+  <!-- renglones de letra: el primero ya cantado -->
+  <g transform="translate(0 4)">
+    <rect x="38" y="52" width="72" height="18" rx="9" fill="#ffd633"/>
+    <rect x="38" y="84" width="48" height="18" rx="9" fill="#fff" opacity=".75"/>
+  </g>
+</svg>

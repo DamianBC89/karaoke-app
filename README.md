@@ -3,9 +3,11 @@
 App local de Damián. Doble clic en `Karaoke.cmd`; abre http://localhost:8765. Solo escucha en esta computadora.
 
 - `app.py`: servidor (FastAPI) y cola de proceso. `motor.py`: Demucs (quita la voz), Whisper (sincroniza letra), ffmpeg (tono, mezcla, MP4). `web/`: interfaz.
-- `biblioteca/<id>/`: cada canción con su original, pista, letra y grabaciones. No va a git: **respaldarla aparte**.
-- YouTube solo se reproduce incrustado, no se descarga: ahí no hay cambio de tono ni MP4, y se graba solo la voz.
-- Pruebas sin tocar la biblioteca: variables `KARAOKE_BIB`, `KARAOKE_PUERTO`, `KARAOKE_SIN_NAVEGADOR`.
+- Carpeta de datos: la que se elige en «Carpeta» (queda en `config.json`; de fábrica, esta misma). Adentro: `biblioteca/<id>/` (original, pista, letra, grabaciones) y `Exportados/` (MP4 y MP3). No va a git: **respaldarla aparte**.
+- YouTube: yt-dlp baja el audio a `original.mp3` (usa Node) y sigue el mismo camino que un archivo. Si falla, se actualiza solo y reintenta una vez.
+- Tono: torchcrepe saca la nota más grave y aguda de la voz; con las voces guardadas en «Mi voz» la app sugiere cuánto subir o bajar.
+- Efectos: `EFECTOS` en `motor.py` (límites) y `FABRICA`/`PRESETS` en `web/app.js`; los nombres van iguales en los dos.
+- Pruebas sin tocar la biblioteca: variables `KARAOKE_DIR`, `KARAOKE_PUERTO`, `KARAOKE_SIN_NAVEGADOR`.
 
 ## Instalar de cero (Windows, ffmpeg en el PATH)
 
@@ -14,3 +16,7 @@ App local de Damián. Doble clic en `Karaoke.cmd`; abre http://localhost:8765. S
     .boot\Scripts\uv venv --python 3.12 .venv
     .boot\Scripts\uv pip install --python .venv\Scripts\python.exe torch torchaudio --index-url https://download.pytorch.org/whl/cu128
     .boot\Scripts\uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+
+## Logo
+
+`web/logo.svg` es la fuente; `logo.png` (1024) y `karaoke.ico` (acceso directo) salen de ahí.

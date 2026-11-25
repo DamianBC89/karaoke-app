@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 SR = 44100
@@ -191,20 +192,105 @@ def con_tono(carpeta: Path, n: int, voz=False) -> Path:
     return destino
 
 
-def mezclar(pista, voz: Path, destino: Path, retraso_ms: int, vol_voz: float, vol_pista: float, eco: bool):
+# nombre: (mínimo, máximo, de fábrica). Todo en 0 = voz limpia.
+EFECTOS = dict(ruido=(0, 100, 0), graves=(-10, 10, 0), agudos=(-10, 10, 0), cuerpo=(0, 100, 40),
+               coro=(0, 100, 0), eco=(0, 100, 0), eco_ms=(80, 600, 220), reverb=(0, 100, 0), salon=(0, 100, 40))
+
+
+def _impulso(destino: Path, salon: float):
+    """Respuesta de un salón inventado: ruido estéreo que se apaga. salon 0-100 = de 0.4 a 3 s."""
+    import numpy as np
+    import soundfile as sf
+    n = int((0.4 + 2.6 * salon / 100) * SR)
+    x = np.random.default_rng(7).standard_normal((n, 2)) * (10 ** (-3 * np.arange(n) / n))[:, None]
+    f = np.fft.rfft(x, axis=0)
+    hz = np.fft.rfftfreq(n, 1 / SR)[:, None]
+    x = np.fft.irfft(f * (hz > 200) / (1 + (hz / 5000) ** 2), n, axis=0)
+    x[:int(0.004 * SR)] = 0
+    x *= 1 / np.sqrt((x ** 2).sum(0))  # misma energía para cualquier tamaño
+    sf.write(destino, x, SR, subtype="FLOAT")
+
+
+def mezclar(pista, voz: Path, destino: Path, retraso_ms: int, vol_voz: float, vol_pista: float, ef: dict):
     """retraso_ms: cuánto llega TARDE la voz (se recorta). Negativo: se atrasa."""
-    v = "highpass=f=80,acompressor=threshold=0.1:ratio=3:makeup=2,"
-    v += f"atrim=start={retraso_ms / 1000},asetpts=PTS-STARTPTS" if retraso_ms >= 0 else f"adelay={-retraso_ms}:all=1"
-    if eco:
-        v += ",aecho=0.85:0.6:70|140:0.22|0.12"
-    v += f",volume={vol_voz},aresample={SR},aformat=channel_layouts=stereo"
-    sal = ["-c:a", "libmp3lame", "-b:a", "256k"]
-    if pista is None:
-        _a_salida(destino, "-i", voz, "-af", v, *sal)
-    else:
-        _a_salida(destino, "-i", pista, "-i", voz, "-filter_complex",
-                  f"[0:a]volume={vol_pista}[p];[1:a]{v}[v];[p][v]amix=inputs=2:duration=first:normalize=0,"
-                  "alimiter=limit=0.95:level=0[o]", "-map", "[o]", *sal)
+    ef = {k: min(max(float(ef.get(k, d)), a), b) for k, (a, b, d) in EFECTOS.items()}
+    v = [f"aresample={SR},aformat=sample_fmts=fltp:channel_layouts=stereo,highpass=f=80"]
+    if ef["ruido"]:
+        v.append(f"afftdn=nr={0.3 * ef['ruido']:.2f}:nf=-45:tn=1")
+    if ef["graves"]:
+        v.append(f"bass=g={ef['graves']}:f=180")
+    if ef["agudos"]:
+        v.append(f"treble=g={ef['agudos']}:f=4500")
+    if ef["cuerpo"]:
+        c = ef["cuerpo"] / 100
+        v.append(f"acompressor=threshold=0.1:ratio={1 + 5 * c}:makeup={1 + 2.5 * c}")
+    v.append(f"atrim=start={retraso_ms / 1000},asetpts=PTS-STARTPTS" if retraso_ms >= 0 else f"adelay={-retraso_ms}:all=1")
+    v.append("apad=pad_dur=3")
+    g = f"[0:a]{','.join(v)}[v0]"
+    n = 0
+    ent = ["-i", voz]
+    if ef["coro"]:
+        k = ef["coro"] / 100
+        g += (f";[v0]asplit=3[c0][c1][c2];[c1]adelay=18:all=1,vibrato=f=0.7:d=0.3,volume={0.8 * k}[c3];"
+              f"[c2]adelay=31:all=1,vibrato=f=1.1:d=0.25,volume={0.7 * k}[c4];[c0][c3][c4]amix=inputs=3:duration=first:normalize=0[v1]")
+        n = 1
+    if ef["eco"]:
+        d, ms = 0.6 * ef["eco"] / 100, round(ef["eco_ms"])
+        g += f";[v{n}]aecho=1:1:{ms}|{2 * ms}|{3 * ms}:{d:.4f}|{d * d:.4f}|{max(d ** 3, 0.0001):.4f}[v{n + 1}]"
+        n += 1
+    imp = destino.with_name("impulso_" + destino.stem + ".wav")
+    try:
+        if ef["reverb"]:
+            _impulso(imp, ef["salon"])
+            ent += ["-i", imp]
+            g += (f";[v{n}]asplit[r0][r1];[r1][1:a]afir=dry=1:wet=1:gtype=none:irnorm=-1,volume={0.7 * ef['reverb'] / 100}[r2];"
+                  f"[r0][r2]amix=inputs=2:duration=first:normalize=0[v{n + 1}]")
+            n += 1
+        g += f";[v{n}]volume={vol_voz}[v]"
+        fin = "[v]"
+        if pista is not None:
+            g += f";[{len(ent) // 2}:a]volume={vol_pista}[p];[p][v]amix=inputs=2:duration=first:normalize=0[m]"
+            ent += ["-i", pista]
+            fin = "[m]"
+        g += f";{fin}alimiter=limit=0.95:level=0[o]"
+        _a_salida(destino, *ent, "-filter_complex", g, "-map", "[o]", "-c:a", "libmp3lame", "-b:a", "256k")
+    finally:
+        imp.unlink(missing_ok=True)
+
+
+def analizar_tono(carpeta: Path) -> dict:
+    """Nota más grave y más aguda de la melodía (MIDI) y tonalidad aproximada de la pista."""
+    import librosa
+    import numpy as np
+    import torch
+    import torchcrepe
+    gpu = torch.cuda.is_available()
+    voz = torch.from_numpy(_mono16k(carpeta / "voz.flac"))[None]
+    f, per = torchcrepe.predict(voz, 16000, 160, 60, 1100, "full" if gpu else "tiny", batch_size=512,
+                                device="cuda" if gpu else "cpu", return_periodicity=True,
+                                decoder=torchcrepe.decode.weighted_argmax)
+    midi = 69 + 12 * np.log2(f[0].cpu().numpy() / 440)
+    ok = per[0].cpu().numpy() > 0.8
+    # Solo notas sostenidas 120 ms: los saltos sueltos son errores del detector o respiraciones.
+    notas, ini = [], 0
+    for j in range(1, len(midi) + 1):
+        if j == len(midi) or not ok[j] or not ok[j - 1] or abs(midi[j] - midi[j - 1]) > 0.6:
+            if ok[ini] and j - ini >= 12:
+                notas.extend(midi[ini:j])
+            ini = j
+    if gpu:
+        torch.cuda.empty_cache()
+    r = {"lo": None, "hi": None, "tonalidad": None, "menor": False}
+    if len(notas) > 200:
+        r["lo"], r["hi"] = (int(round(float(x))) for x in np.percentile(notas, [2, 98]))
+    y, sr = librosa.load(carpeta / "pista.flac", sr=22050)
+    c = librosa.feature.chroma_cqt(y=y, sr=sr).mean(1)
+    may = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
+    men = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+    if c.std() > 1e-6:
+        _, r["tonalidad"], r["menor"] = max((float(np.corrcoef(c, np.roll(p, k))[0, 1]), k, m)
+                                            for p, m in ((may, False), (men, True)) for k in range(12))
+    return r
 
 
 def _t(s):
@@ -271,3 +357,54 @@ def video(carpeta: Path, meta: dict, n: int, destino: Path):
         _a_salida(destino, *base, "-c:v", "h264_nvenc", "-cq", "21", "-preset", "p5", cwd=carpeta)
     except RuntimeError:
         _a_salida(destino, *base, "-c:v", "libx264", "-crf", "20", cwd=carpeta)
+
+
+def _ytdlp(*args):
+    cmd = [sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-playlist", "--no-warnings", "--js-runtimes", "node",
+           "--encoding", "utf-8", *map(str, args)]
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1200)
+
+
+def bajar_youtube(video: str, carpeta: Path, max_min=20):
+    """Deja original.mp3 en la carpeta. Si YouTube cambió algo, actualiza yt-dlp y reintenta una vez."""
+    for intento in (1, 2):
+        r = _ytdlp("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "0", "--match-filters",
+                   f"!is_live & duration<={max_min * 60}", "-o", carpeta / "bajada.%(ext)s",
+                   f"https://www.youtube.com/watch?v={video}")
+        mp3 = carpeta / "bajada.mp3"
+        if r.returncode == 0 and mp3.exists():
+            mp3.replace(carpeta / "original.mp3")
+            return
+        for p in carpeta.glob("bajada.*"):
+            p.unlink()
+        if r.returncode == 0:
+            raise RuntimeError(f"Ese video es en vivo o dura más de {max_min} minutos.")
+        if intento == 2 or re.search(r"private|unavailable|not available|removed|confirm your age", r.stderr, re.I):
+            break
+        uv = Path(__file__).resolve().parent / ".boot/Scripts/uv.exe"
+        if uv.exists():
+            subprocess.run([str(uv), "pip", "install", "-U", "--python", sys.executable, "yt-dlp[default]"],
+                           capture_output=True, timeout=180)
+    det = next((l for l in r.stderr.splitlines() if l.startswith("ERROR")), "sin detalle")
+    raise RuntimeError("No pude bajar el audio de YouTube. " + det[:250])
+
+
+def portada(original, video, destino: Path):
+    import urllib.request
+    try:
+        if video:
+            for t in ("maxresdefault", "hqdefault"):
+                try:
+                    with urllib.request.urlopen(f"https://i.ytimg.com/vi/{video}/{t}.jpg", timeout=8) as r:
+                        destino.write_bytes(r.read())
+                    return
+                except OSError:
+                    pass
+        # Solo portada incrustada: de un video se toma un cuadro a los 10 s.
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_disposition=attached_pic",
+                            "-of", "csv=p=0", str(original)], capture_output=True, text=True)
+        if r.stdout.strip():
+            desde = [] if r.stdout.strip().startswith("1") else ["-ss", 10]
+            _a_salida(destino, *desde, "-i", original, "-map", "0:v:0", "-frames:v", 1, "-vf", "scale='min(960,iw)':-2", "-q:v", 3)
+    except (RuntimeError, OSError):
+        pass

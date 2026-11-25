@@ -3,3 +3,5 @@
 biblioteca/
 biblioteca_prueba/
 __pycache__/
+Exportados/
+config.json

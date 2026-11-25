@@ -1,9 +1,12 @@
 """Karaoke personal. Solo escucha en esta computadora (127.0.0.1)."""
 import json
+import math
 import os
 import queue
 import re
 import shutil
+import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -20,10 +23,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 import motor
 
 RAIZ = Path(__file__).resolve().parent
-BIB = Path(os.environ.get("KARAOKE_BIB", RAIZ / "biblioteca")).resolve()
-BIB.mkdir(exist_ok=True)
+BASE = Path(os.environ.get("KARAOKE_DIR", RAIZ)).resolve()  # dónde vive config.json
+CONF = BASE / "config.json"
 PUERTO = int(os.environ.get("KARAOKE_PUERTO", 8765))
 candado = threading.RLock()
+moviendo = threading.Event()
 render = threading.Lock()
 cola: queue.Queue = queue.Queue()
 app = FastAPI()
@@ -40,7 +44,43 @@ async def mismo_origen(req: Request, sig):
     return r
 
 
+def config():
+    with candado:
+        d = json.loads(CONF.read_text("utf-8")) if CONF.exists() else {}
+    return {"carpeta": str(BASE), "perfiles": [], **d}
+
+
+def poner_carpeta(p: Path):
+    """BIB: las canciones. SAL: los MP4 y MP3 terminados."""
+    global DIR, BIB, SAL
+    DIR, BIB, SAL = p, p / "biblioteca", p / "Exportados"
+    if p.is_dir():  # si es una USB desconectada no se inventa otra carpeta
+        BIB.mkdir(exist_ok=True)
+        SAL.mkdir(exist_ok=True)
+
+
+poner_carpeta(Path(config()["carpeta"]))
+
+
+def lista_para_guardar():
+    if moviendo.is_set():
+        raise HTTPException(409, "Estoy moviendo tus canciones. Espera a que termine.")
+    if not DIR.is_dir():
+        raise HTTPException(409, f"No encuentro la carpeta {DIR}. Conecta el disco o elige otra carpeta.")
+    poner_carpeta(DIR)
+
+
+def libre(nombre, ext):
+    """Nombre válido en Windows que no pise un archivo que ya existe."""
+    n = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", nombre).strip(" .")[:120] or "karaoke"
+    p, k = SAL / f"{n}{ext}", 2
+    while p.exists():
+        p, k = SAL / f"{n} ({k}){ext}", k + 1
+    return p
+
+
 def carpeta(i):
+    lista_para_guardar()
     if not re.fullmatch(r"[0-9a-f]{12}", i) or not (BIB / i / "meta.json").exists():
         raise HTTPException(404, "Esa canción ya no está en la biblioteca.")
     return BIB / i
@@ -72,6 +112,9 @@ def trabajador():
         try:
             if not (c / "meta.json").exists():
                 continue
+            if not list(c.glob("original.*")):
+                cambiar(c, estado="procesando", paso="Bajando el audio de YouTube")
+                motor.bajar_youtube(leer(c)["video"], c)
             if not (c / "completa.flac").exists():
                 cambiar(c, estado="procesando", paso="Leyendo el audio")
                 motor.convertir(next(c.glob("original.*")), c)
@@ -80,6 +123,9 @@ def trabajador():
                 cambiar(c, estado="procesando", paso="Quitando la voz")
                 motor.separar(c)
                 cambiar(c, separada=True, duracion=motor.duracion(c / "pista.flac"))
+            if "rango" not in leer(c):
+                cambiar(c, estado="procesando", paso="Reconociendo el tono")
+                tono_cancion(c)
             m = cambiar(c, estado="procesando", paso="Sincronizando la letra")
             letra = motor.sincronizar(c, m.get("letra", ""), m["idioma"])
             escribir(c / "letra.json", letra)
@@ -90,6 +136,15 @@ def trabajador():
                 cambiar(c, estado="error", error=str(e)[:500])
 
 
+def tono_cancion(c):
+    try:
+        r = motor.analizar_tono(c)
+    except Exception:  # sin tono también se puede cantar
+        traceback.print_exc()
+        r = {"lo": None, "hi": None, "tonalidad": None, "menor": False}
+    return cambiar(c, rango=r)["rango"]
+
+
 def encolar(c):
     cambiar(c, estado="procesando", paso="En espera", error="")
     cola.put(c)
@@ -97,6 +152,7 @@ def encolar(c):
 
 @app.get("/api/canciones")
 def lista():
+    lista_para_guardar()
     out = [leer(p.parent) for p in BIB.glob("*/meta.json")]
     return sorted(out, key=lambda m: -m["creada"])
 
@@ -117,6 +173,7 @@ def agregar(archivo: UploadFile = File(...), titulo: str = Form(...), artista: s
             letra: str = Form(""), idioma: str = Form("es")):
     if idioma not in ("es", "en", "pt", "it", "fr"):
         raise HTTPException(400, "Idioma no soportado.")
+    lista_para_guardar()
     i = uuid.uuid4().hex[:12]
     c = BIB / i
     c.mkdir()
@@ -134,19 +191,137 @@ def youtube(d: dict):
     m = re.search(r"(?:youtu\.be/|[?&]v=|/shorts/|/embed/|/live/)([\w-]{11})(?![\w-])", str(d.get("url", "")))
     if not m:
         raise HTTPException(400, "Esa liga no parece de un video de YouTube.")
-    vid, titulo, artista = m[1], "Video de YouTube", ""
-    try:
-        q = urllib.parse.urlencode({"url": f"https://www.youtube.com/watch?v={vid}", "format": "json"})
-        with urllib.request.urlopen(f"https://www.youtube.com/oembed?{q}", timeout=8) as r:
-            o = json.load(r)
-            titulo, artista = o["title"], o.get("author_name", "")
-    except Exception:
-        pass  # sin título; el video se puede reproducir igual
+    if d.get("idioma") not in ("es", "en", "pt", "it", "fr"):
+        raise HTTPException(400, "Idioma no soportado.")
+    lista_para_guardar()
+    vid, titulo, artista = m[1], str(d.get("titulo", "")).strip(), str(d.get("artista", "")).strip()
+    if not titulo:
+        titulo = "Video de YouTube"
+        try:
+            q = urllib.parse.urlencode({"url": f"https://www.youtube.com/watch?v={vid}", "format": "json"})
+            with urllib.request.urlopen(f"https://www.youtube.com/oembed?{q}", timeout=8) as r:
+                o = json.load(r)
+            t = re.sub(r"\s*[(\[][^)\]]*(?:official|oficial|video|lyric|letra|audio|hd|4k)[^)\]]*[)\]]", "", o["title"], flags=re.I).strip()
+            titulo = t or o["title"]
+            p = re.match(r"(.+?) [-–] (.+)", titulo)
+            if p and not artista:
+                artista, titulo = p[1], p[2]
+        except Exception:
+            pass  # si el video no existe, la descarga lo dice
     i = uuid.uuid4().hex[:12]
-    (BIB / i).mkdir()
-    meta = dict(id=i, tipo="youtube", video=vid, titulo=titulo, artista=artista, estado="lista", creada=time.time())
-    escribir(BIB / i / "meta.json", meta)
-    return meta
+    c = BIB / i
+    c.mkdir()
+    escribir(c / "meta.json", dict(id=i, tipo="archivo", video=vid, titulo=titulo, artista=artista,
+                                   letra=str(d.get("letra", "")), idioma=d["idioma"], creada=time.time()))
+    encolar(c)
+    return leer(c)
+
+
+@app.post("/api/canciones/{i}/tono")
+def tono_de(i: str):
+    c = con_pista(i)
+    with render:
+        return leer(c).get("rango") or tono_cancion(c)
+
+
+@app.get("/api/config")
+def ver_config():
+    return {**config(), "existe": DIR.is_dir(), "exportados": str(SAL)}
+
+
+@app.put("/api/perfiles")
+def guardar_perfiles(d: list[dict]):
+    try:
+        ps = [{"nombre": str(p["nombre"]).strip()[:40], "lo": int(p["lo"]), "hi": int(p["hi"])} for p in d]
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(400, "Falta un dato de la voz.")
+    for p in ps:
+        if not p["nombre"] or not 24 <= p["lo"] < p["hi"] <= 96:
+            raise HTTPException(400, "Escribe un nombre, y revisa que la nota aguda sea más alta que la grave.")
+    with candado:
+        escribir(CONF, {**config(), "perfiles": ps})
+    return ps
+
+
+@app.post("/api/elegir-carpeta")
+def elegir_carpeta():
+    """Abre la ventana de Windows para escoger carpeta."""
+    cod = ("import sys,tkinter as t;from tkinter import filedialog as f;r=t.Tk();r.withdraw();r.attributes('-topmost',1);"
+           "sys.stdout.buffer.write(str(f.askdirectory(parent=r,initialdir=sys.argv[1],title='Carpeta de tus karaokes') or '').encode())")
+    r = subprocess.run([sys.executable, "-c", cod, str(DIR)], capture_output=True)
+    if r.returncode:
+        raise HTTPException(500, "No pude abrir la ventana. Escribe la ruta a mano.")
+    return {"carpeta": r.stdout.decode().replace("/", "\\")}
+
+
+@app.put("/api/carpeta")
+def cambiar_carpeta(d: dict):
+    txt = str(d.get("carpeta", "")).strip().strip('"')
+    if not txt or not Path(txt).is_absolute():
+        raise HTTPException(400, "Escribe la ruta completa, por ejemplo D:\\Karaokes.")
+    p = Path(txt).resolve()
+    if p == DIR:
+        return ver_config()
+    if p.is_relative_to(BIB) or p.is_relative_to(SAL):
+        raise HTTPException(400, "Elige una carpeta que no esté dentro de «biblioteca» ni de «Exportados».")
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+        (p / ".prueba_karaoke").write_text("x")
+        (p / ".prueba_karaoke").unlink()
+    except OSError:
+        raise HTTPException(400, "No puedo escribir en esa carpeta. Elige otra.")
+    with render:
+        with candado:
+            if moviendo.is_set() or (BIB.is_dir() and any(leer(q.parent).get("estado") == "procesando" for q in BIB.glob("*/meta.json"))):
+                raise HTTPException(409, "Espera a que terminen las canciones que se están procesando.")
+            moviendo.set()
+        try:
+            viejas = juntar(p) if d.get("mover") else []
+            copiar(viejas)
+            escribir(CONF, {**config(), "carpeta": str(p)})
+            poner_carpeta(p)
+            for x, _ in viejas:
+                shutil.rmtree(x, ignore_errors=True) if x.is_dir() else x.unlink(missing_ok=True)
+            return ver_config()
+        finally:
+            moviendo.clear()
+
+
+def juntar(p):
+    if not DIR.is_dir():
+        raise HTTPException(409, f"No encuentro la carpeta actual ({DIR}), así que no puedo mover lo que tiene.")
+    out = []
+    for nom, orig in (("biblioteca", BIB), ("Exportados", SAL)):
+        for x in orig.iterdir() if orig.is_dir() else []:
+            if (p / nom / x.name).exists():
+                raise HTTPException(409, f"En esa carpeta ya hay «{nom}\\{x.name}». Elige otra.")
+            out.append((x, p / nom / x.name))
+    return out
+
+
+def copiar(pares):
+    """Copia y comprueba todo antes de que se borre nada. Si falla, deja el destino como estaba."""
+    hechas = []
+    try:
+        for x, dst in pares:
+            dst.parent.mkdir(exist_ok=True)
+            hechas.append(dst)
+            shutil.copytree(x, dst) if x.is_dir() else shutil.copy2(x, dst)
+            for f in ([x] if x.is_file() else x.rglob("*")):
+                g = dst if x.is_file() else dst / f.relative_to(x)
+                if f.is_file() and f.stat().st_size != g.stat().st_size:
+                    raise OSError(f"{g.name} quedó incompleto")
+    except OSError as e:
+        for dst in hechas:
+            shutil.rmtree(dst, ignore_errors=True) if dst.is_dir() else dst.unlink(missing_ok=True)
+        raise HTTPException(500, f"No pude copiar todo ({str(e)[:200]}). Tus canciones siguen donde estaban.")
+
+
+@app.post("/api/abrir-carpeta")
+def abrir_carpeta():
+    lista_para_guardar()
+    os.startfile(SAL)
+    return {}
 
 
 @app.post("/api/canciones/{i}/sincronizar")
@@ -179,6 +354,23 @@ def guardar_letra(i: str, lineas: list[dict]):
     return l
 
 
+@app.get("/api/canciones/{i}/portada")
+def portada(i: str):
+    """Portada del archivo, o la miniatura del video. Se busca una sola vez."""
+    c = carpeta(i)
+    p = c / "portada.jpg"
+    m = leer(c)
+    if not p.exists() and not m.get("sin_portada"):
+        with render:
+            if not p.exists():
+                motor.portada(next(c.glob("original.*"), None), m.get("video"), p)
+        if not p.exists():
+            cambiar(c, sin_portada=True)
+    if not p.exists():
+        raise HTTPException(404, "Sin portada.")
+    return FileResponse(p, media_type="image/jpeg")
+
+
 @app.delete("/api/canciones/{i}")
 def borrar(i: str):
     c = carpeta(i)
@@ -186,6 +378,10 @@ def borrar(i: str):
         raise HTTPException(409, "Espera a que termine de procesar.")
     shutil.rmtree(c)
     return {}
+
+
+def nombre(m):
+    return " - ".join(x for x in (m.get("artista"), m["titulo"]) if x)
 
 
 def con_pista(i):
@@ -208,16 +404,17 @@ def audio(i: str, tono: int = 0, voz: bool = False):
         return FileResponse(motor.con_tono(c, tono, voz), media_type="audio/mp4")
 
 
-@app.get("/api/canciones/{i}/video")
+@app.post("/api/canciones/{i}/video")
 def video(i: str, tono: int = 0):
     tono_ok(tono)
     c = con_pista(i)
     if not (c / "letra.json").exists():
         raise HTTPException(409, "Primero sincroniza la letra.")
-    d = c / f"karaoke_{tono:+d}.mp4"
+    m = leer(c)
     with render:
-        motor.video(c, leer(c), tono, d)
-    return FileResponse(d, media_type="video/mp4")
+        d = libre(nombre(m) + (f" (tono {tono:+d})" if tono else ""), ".mp4")
+        motor.video(c, m, tono, d)
+    return {"archivo": d.name}
 
 
 @app.post("/api/canciones/{i}/tomas")
@@ -241,18 +438,28 @@ def toma(i, t):
     return c, c / "tomas" / f"{t}.json"
 
 
-@app.get("/api/canciones/{i}/tomas/{t}/mezcla")
-def mezcla(i: str, t: str, retraso: int = 0, voz: float = 1, pista: float = 0.8, eco: bool = False):
+@app.post("/api/canciones/{i}/tomas/{t}/mezcla")
+def mezcla(i: str, t: str, a: dict, exportar: bool = False):
     c, j = toma(i, t)
-    if not (-2000 <= retraso <= 2000 and 0 <= voz <= 4 and 0 <= pista <= 2):
+    try:
+        retraso, voz, pista = int(a.get("retraso", 0)), float(a.get("voz", 1)), float(a.get("pista", 0.8))
+        ef = {k: float(v) for k, v in (a.get("efectos") or {}).items() if k in motor.EFECTOS}
+    except (TypeError, ValueError, AttributeError):
+        raise HTTPException(400, "Ajuste mal escrito.")
+    if not (-2000 <= retraso <= 2000 and 0 <= voz <= 4 and 0 <= pista <= 2 and all(math.isfinite(x) for x in ef.values())):
         raise HTTPException(400, "Ajuste fuera de rango.")
     d = json.loads(j.read_text("utf-8"))
     sal = j.with_suffix(".mp3")
+    m = leer(c)
     with render:
-        base = motor.con_tono(c, d["tono"]) if leer(c)["tipo"] == "archivo" else None
-        motor.mezclar(base, j.with_suffix(".wav"), sal, retraso, voz, pista, eco)
-        d["retraso"] = retraso
+        base = motor.con_tono(c, d["tono"]) if m.get("separada") else None
+        motor.mezclar(base, j.with_suffix(".wav"), sal, retraso, voz, pista, ef)
+        d.update(retraso=retraso, voz=voz, pista=pista, efectos=ef)
         escribir(j, d)
+        if exportar:
+            p = libre(f"{nombre(m)} - mi voz", ".mp3")
+            shutil.copy2(sal, p)
+            return {"archivo": p.name}
     return FileResponse(sal, media_type="audio/mpeg")
 
 
@@ -283,6 +490,9 @@ if __name__ == "__main__":
     else:
         # Lo que quedó a medias al cerrar la app se retoma solo.
         for p in BIB.glob("*/meta.json"):
+            if leer(p.parent)["tipo"] == "youtube":  # antes era un reproductor incrustado
+                cambiar(p.parent, tipo="archivo", idioma="es", estado="error",
+                        error="Este video todavía no es karaoke. Pulsa Reintentar para convertirlo.")
             if leer(p.parent).get("estado") == "procesando":
                 encolar(p.parent)
         threading.Thread(target=trabajador, daemon=True).start()

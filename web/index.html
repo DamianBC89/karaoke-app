@@ -1,32 +1,57 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Karaoke</title><link rel="icon" href="data:,"><link rel="stylesheet" href="estilo.css"></head>
+<title>Karaoke</title><link rel="icon" href="logo.svg"><link rel="stylesheet" href="estilo.css"></head>
 <body>
+<svg hidden><defs>
+<symbol id="casa" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+<symbol id="micro" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+<symbol id="carpeta" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+<symbol id="bajada" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/></symbol>
+<symbol id="cruz" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="archivo" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+<symbol id="liga" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l1-1"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></symbol>
+<symbol id="pausa" viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor"/></symbol>
+<symbol id="pleno" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+</defs></svg>
 <p id="msg" role="alert" hidden></p>
-<main id="biblioteca">
-  <header><h1>¿Qué cantamos?</h1>
-    <div class="fila"><button class="fuerte" id="abrirArchivo">Agregar canción</button><button id="abrirYt">Agregar de YouTube</button></div></header>
-  <input id="buscar" type="search" placeholder="Buscar por canción o artista" aria-label="Buscar">
-  <ul id="lista"></ul>
-</main>
+<header id="tope">
+  <button id="marca" aria-label="Karaoke, ir al inicio"><img src="logo.svg" alt=""><span>Karaoke</span></button>
+  <div id="buscador"><input id="buscar" type="search" placeholder="Buscar canción o artista" aria-label="Buscar"></div>
+  <details id="agregar"><summary aria-label="Agregar"><svg class="i" aria-hidden="true"><use href="#cruz"/></svg><span>Agregar</span></summary><div>
+    <button id="abrirArchivo"><svg class="i" aria-hidden="true"><use href="#archivo"/></svg>Desde un archivo</button><button id="abrirYt"><svg class="i" aria-hidden="true"><use href="#liga"/></svg>Desde YouTube</button></div></details>
+</header>
+<nav id="lado"><button id="volver" class="aqui"><svg class="i" aria-hidden="true"><use href="#casa"/></svg>Inicio</button><button id="abrirVoces"><svg class="i" aria-hidden="true"><use href="#micro"/></svg>Mi voz</button>
+  <button id="abrirCarpeta"><svg class="i" aria-hidden="true"><use href="#carpeta"/></svg>Carpeta</button><button id="verExportados"><svg class="i" aria-hidden="true"><use href="#bajada"/></svg>Exportados</button></nav>
+<main id="biblioteca"><div id="chips"></div><ul id="lista"></ul></main>
 
 <section id="escenario" hidden>
-  <div class="barra"><button id="volver">Volver</button><div id="rotulo"></div>
-    <div class="fila" id="soloArchivo"><button id="irEditor">Corregir letra</button><button id="bajarVideo">Exportar MP4</button></div>
-    <button id="pantalla">Pantalla completa</button></div>
-  <div id="letra"></div>
-  <div id="yt" hidden></div>
-  <div class="controles">
-    <div id="tiempoFila" class="fila"><span id="t0">0:00</span><input id="pos" type="range" min="0" max="1" step="0.01" value="0" aria-label="Posición"><span id="t1">0:00</span></div>
-    <div class="fila centro">
-      <button id="tocar" class="fuerte">Tocar</button>
-      <span class="tono" id="tonoFila">Tono <button id="menos" aria-label="Bajar tono">−</button><b id="tono">0</b><button id="mas" aria-label="Subir tono">+</button></span>
-      <button id="grabar">Grabarme</button>
-      <label id="nivelFila" hidden>Micrófono <meter id="nivel" min="0" max="1"></meter></label>
+  <div>
+    <div id="reproductor">
+      <div id="letra"></div>
+      <div class="mandos">
+        <input id="pos" type="range" min="0" max="1" step="0.01" value="0" aria-label="Posición">
+        <div class="fila">
+          <button id="tocar" class="redondo" aria-label="Tocar"><svg class="i" aria-hidden="true"><use href="#play"/></svg></button>
+          <span id="tiempo"><span id="t0">0:00</span> / <span id="t1">0:00</span></span>
+          <span class="libre"></span>
+          <span class="tono">Tono <button id="menos" class="redondo" aria-label="Bajar tono">−</button><b id="tono">0</b><button id="mas" class="redondo" aria-label="Subir tono">+</button></span>
+          <label id="nivelFila" hidden>Micrófono <meter id="nivel" min="0" max="1"></meter></label>
+          <button id="grabar">Grabarme</button>
+          <button id="pantalla" class="redondo" aria-label="Pantalla completa"><svg class="i" aria-hidden="true"><use href="#pleno"/></svg></button>
+        </div>
+      </div>
     </div>
-    <p id="aviso" role="status"></p>
-    <div id="tomas"></div>
+    <div class="info">
+      <h1 id="rotulo"></h1>
+      <div class="bajo"><span id="artista"></span><div class="fila"><button id="irEditor">Corregir letra</button><button id="bajarVideo">Exportar MP4</button></div></div>
+      <div id="filaVoz"><span id="rangoTxt"></span><label>Canta <select id="quien"></select></label><span id="consejo"></span><button id="usarTono" hidden></button></div>
+      <p id="aviso" role="status"></p>
+      <h2 id="tomasTit">Mis grabaciones</h2>
+      <div id="tomas"></div>
+    </div>
   </div>
+  <ul id="siguientes" aria-label="Otras canciones"></ul>
 </section>
 
 <section id="editor" hidden>
@@ -47,6 +72,39 @@
   <p class="error"></p><div class="fila"><button class="fuerte">Agregar canción</button><button type="button" class="cancelar">Cancelar</button></div></form></dialog>
 <dialog id="dYt"><form><h2>Agregar de YouTube</h2>
   <label>Liga del video<input name="url" required placeholder="https://www.youtube.com/watch?v="></label>
-  <p class="ayuda">Busca una versión karaoke: el video se reproduce tal cual, sin cambiar el tono. <a href="https://www.youtube.com/results?search_query=karaoke" target="_blank" rel="noreferrer">Buscar en YouTube</a></p>
+  <p class="ayuda">Se baja el audio en MP3, se le quita la voz y se sincroniza la letra. Usa la canción original, no una versión karaoke.</p>
+  <label>Canción<input name="titulo" placeholder="Si la dejas vacía, uso el título del video"></label><label>Artista<input name="artista"></label>
+  <label>Idioma<select name="idioma"><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option><option value="it">Italiano</option><option value="fr">Francés</option></select></label>
+  <label>Letra, un renglón por línea<textarea name="letra" rows="9" placeholder="Si la dejas vacía, la saco escuchando la voz. Pegarla queda mejor."></textarea></label>
   <p class="error"></p><div class="fila"><button class="fuerte">Agregar de YouTube</button><button type="button" class="cancelar">Cancelar</button></div></form></dialog>
+
+<dialog id="dEfectos"><h2>Efectos de la voz</h2>
+  <div class="fila" id="presets"></div>
+  <label class="nivel">Quitar ruido<input type="range" data-ef="ruido" min="0" max="100" step="1"><output></output></label>
+  <label class="nivel">Graves<input type="range" data-ef="graves" min="-10" max="10" step="1"><output></output></label>
+  <label class="nivel">Agudos<input type="range" data-ef="agudos" min="-10" max="10" step="1"><output></output></label>
+  <label class="nivel">Cuerpo<input type="range" data-ef="cuerpo" min="0" max="100" step="1"><output></output></label>
+  <label class="nivel">Coro<input type="range" data-ef="coro" min="0" max="100" step="1"><output></output></label>
+  <label class="nivel">Eco<input type="range" data-ef="eco" min="0" max="100" step="1"><output></output></label>
+  <label class="nivel">Tiempo del eco (ms)<input type="range" data-ef="eco_ms" min="80" max="600" step="1"><output></output></label>
+  <label class="nivel">Reverberación<input type="range" data-ef="reverb" min="0" max="100" step="1"><output></output></label>
+  <label class="nivel">Tamaño del salón<input type="range" data-ef="salon" min="0" max="100" step="1"><output></output></label>
+  <audio id="efAudio" controls hidden></audio><p class="error"></p>
+  <div class="fila"><button class="fuerte" id="efOir">Escuchar</button><button id="efListo">Listo</button></div></dialog>
+
+<dialog id="dVoces"><h2>Mi voz</h2>
+  <p class="ayuda">Guarda hasta dónde llega cada quien. Con eso, cada canción te dice cuánto subirle o bajarle.</p>
+  <ul id="vocesLista"></ul>
+  <form><label>Nombre<input name="nombre" required maxlength="40"></label>
+  <p class="ayuda">Pulsa «Medir» y canta «aaa»: baja hasta tu nota más grave y luego sube hasta la más aguda que te salga cómoda. Sostén cada una un segundo.</p>
+  <div class="fila"><button type="button" id="medir">Medir</button><b id="notaViva">–</b></div>
+  <div class="fila"><label>Más grave<select name="lo"></select></label><label>Más aguda<select name="hi"></select></label></div>
+  <p class="error"></p><div class="fila"><button class="fuerte">Guardar voz</button><button type="button" class="cancelar">Cerrar</button></div></form></dialog>
+
+<dialog id="dCarpeta"><form><h2>Carpeta de tus karaokes</h2>
+  <label>Carpeta<input name="carpeta" required></label>
+  <div class="fila"><button type="button" id="examinar">Elegir carpeta…</button><button type="button" id="verCarpeta">Ver mis exportados</button></div>
+  <label class="check"><input type="checkbox" name="mover" checked>Mover ahí mis canciones y exportados actuales</label>
+  <p class="ayuda">Las canciones van en «biblioteca» y los MP4 y MP3 que exportes en «Exportados».</p>
+  <p class="error"></p><div class="fila"><button class="fuerte">Guardar carpeta</button><button type="button" class="cancelar">Cancelar</button></div></form></dialog>
 <script src="app.js"></script></body></html>

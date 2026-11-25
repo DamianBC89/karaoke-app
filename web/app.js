@@ -16,7 +16,7 @@ function alerta(t) { $('msg').textContent = t; $('msg').hidden = false; clearTim
 const aqui = fn => async (...a) => { try { await fn(...a); } catch (e) { $('escenario').hidden ? alerta(e.message) : avisar(e.message); } };
 
 /* ---------- biblioteca ---------- */
-let canciones = [], firma = '';
+let canciones = [], firma = '', filtro = '';
 async function cargar() {
   try { canciones = await apij('/canciones'); } catch (e) { alerta(e.message); return; }
   const f = JSON.stringify(canciones);
@@ -25,17 +25,32 @@ async function cargar() {
 function pintarLista() {
   const sin = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const q = sin($('buscar').value);
-  const v = canciones.filter(c => sin(c.titulo + ' ' + (c.artista || '')).includes(q));
+  const artistas = [...new Set(canciones.map(c => c.artista).filter(Boolean))].sort();
+  if (!artistas.includes(filtro)) filtro = '';
+  $('chips').hidden = artistas.length < 2;
+  $('chips').replaceChildren(...['', ...artistas].map(a => el('button', { textContent: a || 'Todas', ariaPressed: String(a === filtro), onclick: () => { filtro = a; pintarLista(); } })));
+  const v = canciones.filter(c => (!filtro || c.artista === filtro) && sin(c.titulo + ' ' + (c.artista || '')).includes(q));
   $('lista').replaceChildren(...v.map(c => {
-    const detalle = c.estado === 'procesando' ? c.paso + '…' : c.estado === 'error' ? c.error
-      : [c.artista, c.tipo === 'youtube' ? 'YouTube' : c.duracion && mmss(c.duracion)].filter(Boolean).join(', ');
-    const li = el('li', {}, el('button', { className: 'abrir', disabled: c.estado !== 'lista', onclick: aqui(() => abrir(c.id)) },
-      el('b', { textContent: c.titulo }), el('span', { textContent: detalle, className: c.estado === 'error' ? 'mal' : '' })));
-    if (c.estado === 'error') li.append(el('button', { textContent: 'Reintentar', onclick: aqui(async () => { await api(`/canciones/${c.id}/sincronizar`, { method: 'POST', json: {} }); cargar(); }) }));
-    if (c.estado !== 'procesando') li.append(botonBorrar(() => api(`/canciones/${c.id}`, { method: 'DELETE' }).then(cargar)));
+    const li = el('li', {}, tarjeta(c)), pie = el('div', { className: 'pie' });
+    if (c.estado === 'error') pie.append(el('button', { textContent: 'Reintentar', onclick: aqui(async () => { await api(`/canciones/${c.id}/sincronizar`, { method: 'POST', json: {} }); cargar(); }) }));
+    if (c.estado !== 'procesando') { pie.append(botonBorrar(() => api(`/canciones/${c.id}`, { method: 'DELETE' }).then(cargar))); li.append(pie); }
     return li;
   }));
-  if (!v.length) $('lista').append(el('li', { className: 'vacio', textContent: canciones.length ? 'Ninguna canción coincide con tu búsqueda.' : 'Todavía no hay canciones. Agrega un archivo de tu computadora y la app le quita la voz y sincroniza la letra.' }));
+  if (!v.length) $('lista').append(el('li', { className: 'vacio', textContent: canciones.length ? 'Ninguna canción coincide con tu búsqueda.' : 'Todavía no hay canciones. Pulsa «Agregar» y trae una de tu computadora o de YouTube: la app le quita la voz y sincroniza la letra.' }));
+}
+const TONOS = ['#1b1f8f', '#8f1b52', '#0f5e5a', '#6a3d00', '#4d1b8f', '#1c5a2a'];
+function tarjeta(c) {
+  const m = el('span', { className: 'mini' }, el('span', { className: 'nombre', textContent: c.titulo }));
+  m.style.background = TONOS[parseInt(c.id.slice(0, 4), 16) % TONOS.length];
+  if (c.estado === 'lista' && !c.sin_portada) {
+    const im = el('img', { alt: '', src: `/api/canciones/${c.id}/portada` });
+    im.style.position = 'absolute'; im.onerror = () => im.remove();
+    m.append(im);
+  }
+  if (c.duracion) m.append(el('span', { className: 'dur', textContent: mmss(c.duracion) }));
+  if (c.estado === 'procesando') m.append(el('span', { className: 'paso', textContent: c.paso + '…' }));
+  return el('button', { className: 'abrir', disabled: c.estado !== 'lista', onclick: aqui(() => { if (!grab && !ocupado) return abrir(c.id); }) }, m,
+    el('span', {}, el('b', { textContent: c.titulo }), el('span', { className: c.estado === 'error' ? 'det mal' : 'det', textContent: c.estado === 'error' ? c.error : c.artista || '' })));
 }
 function botonBorrar(fn) { // dos toques: el primero pregunta
   const b = el('button', { textContent: 'Borrar' });
@@ -46,9 +61,13 @@ function botonBorrar(fn) { // dos toques: el primero pregunta
   });
   return b;
 }
-$('buscar').oninput = pintarLista;
+$('buscar').oninput = () => { if (!$('biblioteca').hidden) pintarLista(); };
+$('buscar').onkeydown = e => { if (e.key === 'Enter' && $('biblioteca').hidden) $('volver').click(); };
+$('marca').onclick = () => $('volver').click();
+$('verExportados').onclick = aqui(() => api('/abrir-carpeta', { method: 'POST' }));
+document.addEventListener('click', e => { if (!$('agregar').contains(e.target) || e.target.closest('#agregar div')) $('agregar').open = false; });
 setInterval(() => { if (!$('biblioteca').hidden) cargar(); }, 2500);
-for (const [bt, dl] of [['abrirArchivo', 'dArchivo'], ['abrirYt', 'dYt']]) {
+for (const [bt, dl] of [['abrirArchivo', 'dArchivo'], ['abrirYt', 'dYt'], ['abrirVoces', 'dVoces'], ['abrirCarpeta', 'dCarpeta']]) {
   $(bt).onclick = () => { $(dl).querySelector('.error').textContent = ''; $(dl).showModal(); };
   $(dl).querySelector('.cancelar').onclick = () => $(dl).close();
 }
@@ -69,7 +88,7 @@ function enviar(dl, fn) {
   };
 }
 enviar('dArchivo', f => api('/canciones', { method: 'POST', body: new FormData(f) }));
-enviar('dYt', f => api('/youtube', { method: 'POST', json: { url: f.url.value } }));
+enviar('dYt', f => api('/youtube', { method: 'POST', json: Object.fromEntries(new FormData(f)) }));
 
 /* ---------- reproductor ---------- */
 let ctx, buffer, fuente, inicio = 0, punto = 0, sonando = false, carga = 0;
@@ -100,45 +119,41 @@ async function alternar() {
 }
 function saltar(t) { punto = t; if (sonando) arrancar(t); }
 function botones() {
-  const g = !!grab, yt = cancion?.tipo === 'youtube';
-  $('tocar').textContent = sonando ? 'Pausar' : 'Tocar';
+  const g = !!grab;
+  $('tocar').querySelector('use').setAttribute('href', sonando ? '#pausa' : '#play'); $('tocar').ariaLabel = sonando ? 'Pausar' : 'Tocar';
   $('edTocar').textContent = sonando ? 'Pausar' : 'Tocar con voz';
-  for (const i of ['tocar', 'pos', 'menos', 'mas']) $(i).disabled = g || !buffer;
-  for (const i of ['volver', 'irEditor', 'bajarVideo']) $(i).disabled = g;
-  $('grabar').disabled = (!buffer && !yt) || ocupado;
+  for (const i of ['tocar', 'pos', 'menos', 'mas', 'usarTono']) $(i).disabled = g || !buffer;
+  for (const i of ['volver', 'marca', 'irEditor', 'bajarVideo', 'abrirVoces']) $(i).disabled = g;
+  $('grabar').disabled = !buffer || ocupado;
   $('grabar').textContent = g ? 'Terminar grabación' : 'Grabarme';
   $('grabar').classList.toggle('activo', g);
 }
 
 /* ---------- escenario ---------- */
 let cancion, tono = 0, lineas = [], actual = -2, grab = null, ocupado = false;
-function ver(q) { for (const s of ['biblioteca', 'escenario', 'editor']) $(s).hidden = s !== q; scrollTo(0, 0); }
+function ver(q) { for (const s of ['biblioteca', 'escenario', 'editor']) $(s).hidden = s !== q; $('lado').hidden = q === 'escenario' && innerWidth > 640; $('volver').classList.toggle('aqui', q === 'biblioteca'); scrollTo(0, 0); }
 async function abrir(id) {
   detener(false);
   cancion = await apij('/canciones/' + id);
   lineas = cancion.lineas; tono = 0; punto = 0; actual = -2; buffer = null;
-  const yt = cancion.tipo === 'youtube';
-  $('rotulo').textContent = cancion.titulo + (cancion.artista ? ', ' + cancion.artista : '');
-  for (const i of ['letra', 'tiempoFila', 'soloArchivo', 'tonoFila', 'tocar']) $(i).hidden = yt;
-  $('yt').hidden = !yt; $('yt').replaceChildren(); $('tono').textContent = '0';
-  ver('escenario'); pintarTomas(); avisar('');
-  if (!yt) return ponerTono(0);
-  $('yt').append(el('iframe', { referrerPolicy: 'strict-origin-when-cross-origin', allow: 'autoplay; encrypted-media; fullscreen', title: cancion.titulo, src: `https://www.youtube-nocookie.com/embed/${cancion.video}?rel=0` }));
-  const liga = el('a', { href: `https://www.youtube.com/watch?v=${cancion.video}`, target: '_blank', rel: 'noreferrer', textContent: 'ábrelo en YouTube' });
-  liga.style.color = 'inherit';
-  $('aviso').replaceChildren('Si el video no se deja reproducir aquí, ', liga, '.');
-  botones();
+  $('rotulo').textContent = cancion.titulo; $('artista').textContent = cancion.artista || '';
+  $('siguientes').replaceChildren(...canciones.filter(c => c.estado === 'lista' && c.id !== id).slice(0, 30).map(c => el('li', {}, tarjeta(c))));
+  $('tono').textContent = '0';
+  ver('escenario'); pintarTomas(); avisar(''); pintarConsejo();
+  const c = cancion;
+  if (!c.rango) apij(`/canciones/${c.id}/tono`, { method: 'POST' }).then(r => { c.rango = r; if (cancion === c) pintarConsejo(); }).catch(() => { if (cancion === c) $('rangoTxt').textContent = 'No pude reconocer el tono.'; });
+  return ponerTono(0);
 }
 async function ponerTono(n) {
   const turno = ++carga;
   avisar('Preparando la pista…');
-  for (const i of ['menos', 'mas', 'grabar', 'tocar']) $(i).disabled = true;
+  for (const i of ['menos', 'mas', 'grabar', 'tocar', 'usarTono']) $(i).disabled = true;
   try {
     const b = await bajarBuffer(`/canciones/${cancion.id}/audio?tono=${n}`);
     if (turno !== carga) return;
     const seguia = sonando, t = crudo();
     buffer = b; tono = n;
-    $('tono').textContent = n > 0 ? '+' + n : n;
+    $('tono').textContent = signo(n); pintarConsejo();
     $('pos').max = b.duration; $('t1').textContent = mmss(b.duration); avisar('');
     if (seguia) arrancar(Math.max(0, t));
   } finally { if (turno === carga) botones(); }
@@ -147,16 +162,16 @@ $('menos').onclick = aqui(() => tono > -7 && ponerTono(tono - 1));
 $('mas').onclick = aqui(() => tono < 7 && ponerTono(tono + 1));
 $('tocar').onclick = aqui(alternar);
 $('pos').oninput = e => saltar(+e.target.value);
-$('volver').onclick = () => { carga++; detener(false); buffer = null; $('yt').replaceChildren(); $('tomas').replaceChildren(); if (document.fullscreenElement) document.exitFullscreen(); ver('biblioteca'); cargar(); };
-$('pantalla').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('escenario').requestFullscreen();
+$('volver').onclick = () => { if (!$('biblioteca').hidden) return; if (!$('editor').hidden) return $('edVolver').click(); carga++; detener(false); buffer = null; $('tomas').replaceChildren(); $('siguientes').replaceChildren(); if (document.fullscreenElement) document.exitFullscreen(); ver('biblioteca'); pintarLista(); cargar(); };
+$('letra').onclick = () => { if (!$('tocar').disabled) $('tocar').click(); };
+$('pantalla').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('reproductor').requestFullscreen();
 $('bajarVideo').onclick = aqui(async () => {
   $('bajarVideo').disabled = true; avisar('Armando el video…');
   try {
-    const r = await api(`/canciones/${cancion.id}/video?tono=${tono}`);
-    bajar(await r.blob(), `${cancion.titulo} - karaoke.mp4`); avisar('Video exportado a tu carpeta de descargas.');
+    exportado((await apij(`/canciones/${cancion.id}/video?tono=${tono}`, { method: 'POST' })).archivo);
   } finally { botones(); }
 });
-function bajar(blob, n) { const u = URL.createObjectURL(blob); el('a', { href: u, download: n }).click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+function exportado(n) { $('aviso').replaceChildren(`Exportado: ${n}. `, el('button', { textContent: 'Abrir carpeta', onclick: aqui(() => api('/abrir-carpeta', { method: 'POST' })) })); }
 document.addEventListener('keydown', e => {
   if (e.code === 'Space' && !$('escenario').hidden && buffer && !grab && !/INPUT|BUTTON|TEXTAREA|AUDIO/.test(e.target.tagName)) { e.preventDefault(); alternar(); }
   if (e.code === 'F2' && !$('editor').hidden) { e.preventDefault(); marcar(); }
@@ -252,24 +267,162 @@ function wav(pcm, sr) {
 $('grabar').onclick = aqui(() => grab ? terminarGrabacion() : grabarse());
 addEventListener('beforeunload', e => { if (grab || ocupado || sucio) e.preventDefault(); });
 function pintarTomas() {
+  $('tomasTit').hidden = !cancion.tomas.length;
   $('tomas').replaceChildren(...cancion.tomas.map(t => {
-    const voz = el('input', { type: 'range', min: 0, max: 3, step: .1, value: 1 }), pista = el('input', { type: 'range', min: 0, max: 1.5, step: .1, value: .8 });
-    const ret = el('input', { type: 'number', step: 10, min: -2000, max: 2000, value: t.retraso }), eco = el('input', { type: 'checkbox' }), au = el('audio', { controls: true, hidden: true });
-    const url = () => `/canciones/${cancion.id}/tomas/${t.id}/mezcla?retraso=${Math.round(+ret.value)}&voz=${voz.value}&pista=${pista.value}&eco=${eco.checked}`;
-    const oir = el('button', { textContent: 'Escuchar mezcla' });
-    oir.onclick = aqui(async () => {
-      oir.disabled = true;
-      try { detener(); const b = await (await api(url())).blob(); URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(b); au.hidden = false; await au.play(); } finally { oir.disabled = false; }
-    });
-    const nombre = `${new Date(t.creada * 1000).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}, ${mmss(t.duracion)}${t.tono ? `, tono ${t.tono > 0 ? '+' : ''}${t.tono}` : ''}`;
-    const fila = el('div', { className: 'toma' }, el('span', { textContent: nombre }), el('label', {}, 'Voz', voz));
-    if (cancion.tipo === 'archivo') fila.append(el('label', {}, 'Pista', pista), el('label', {}, 'Adelantar mi voz (ms)', ret));
-    fila.append(el('label', {}, eco, 'Eco'), oir,
-      el('button', { textContent: 'Bajar MP3', onclick: aqui(async () => bajar(await (await api(url())).blob(), `${cancion.titulo} - mi voz.mp3`)) }),
+    const voz = el('input', { type: 'range', min: 0, max: 3, step: .1, value: t.voz ?? 1 }), pista = el('input', { type: 'range', min: 0, max: 1.5, step: .1, value: t.pista ?? .8 });
+    const ret = el('input', { type: 'number', step: 10, min: -2000, max: 2000, value: t.retraso }), au = el('audio', { controls: true, hidden: true });
+    voz.oninput = () => { t.voz = +voz.value; }; pista.oninput = () => { t.pista = +pista.value; }; ret.oninput = () => { t.retraso = Math.round(+ret.value); };
+    t.efectos = { ...FABRICA, ...t.efectos };
+    const mezcla = exp => api(`/canciones/${cancion.id}/tomas/${t.id}/mezcla?exportar=${!!exp}`, { method: 'POST', json: { retraso: Math.round(+ret.value), voz: +voz.value, pista: +pista.value, efectos: t.efectos } });
+    const nombre = `${new Date(t.creada * 1000).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}, ${mmss(t.duracion)}${t.tono ? `, tono ${signo(t.tono)}` : ''}`;
+    const trabajar = fn => aqui(async e => { const b = e.currentTarget; b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
+    const fila = el('div', { className: 'toma' }, el('span', { textContent: nombre }), el('label', {}, 'Voz', voz), el('label', {}, 'Pista', pista), el('label', {}, 'Adelantar mi voz (ms)', ret),
+      el('button', { textContent: 'Efectos', onclick: () => abrirEfectos(t, mezcla) }),
+      el('button', { textContent: 'Escuchar mezcla', onclick: trabajar(async () => { detener(); await sonar(au, mezcla); }) }),
+      el('button', { textContent: 'Exportar MP3', onclick: trabajar(async () => { avisar('Armando el MP3…'); exportado((await (await mezcla(true)).json()).archivo); }) }),
       botonBorrar(async () => { await api(`/canciones/${cancion.id}/tomas/${t.id}`, { method: 'DELETE' }); cancion.tomas = cancion.tomas.filter(x => x !== t); pintarTomas(); }), au);
     return fila;
   }));
 }
+
+async function sonar(au, mezcla) {
+  const b = await (await mezcla()).blob(), t = au.src ? au.currentTime : 0;
+  URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(b); au.hidden = false; au.currentTime = t; await au.play();
+}
+
+/* ---------- efectos ---------- */
+const FABRICA = { ruido: 0, graves: 0, agudos: 0, cuerpo: 40, coro: 0, eco: 0, eco_ms: 220, reverb: 0, salon: 40 };
+const PRESETS = { 'Natural': {}, 'Estudio': { ruido: 30, agudos: 2, cuerpo: 60, reverb: 15, salon: 20 }, 'Salón': { reverb: 40, salon: 50 }, 'Concierto': { cuerpo: 60, eco: 30, eco_ms: 320, reverb: 50, salon: 85 }, 'Balada': { agudos: 1, coro: 25, eco: 25, eco_ms: 280, reverb: 35, salon: 60 } };
+let efToma, efMezcla;
+const niveles = [...document.querySelectorAll('[data-ef]')];
+function pintarNiveles() { for (const n of niveles) { n.value = efToma.efectos[n.dataset.ef]; n.nextElementSibling.value = n.value; } }
+function abrirEfectos(t, mezcla) {
+  detener(); document.querySelectorAll('#tomas audio').forEach(a => a.pause());
+  efToma = t; efMezcla = mezcla; pintarNiveles();
+  $('efAudio').hidden = true; $('efAudio').removeAttribute('src'); $('dEfectos').querySelector('.error').textContent = '';
+  $('dEfectos').showModal();
+}
+for (const n of niveles) n.oninput = () => { efToma.efectos[n.dataset.ef] = +n.value; n.nextElementSibling.value = n.value; };
+for (const [k, v] of Object.entries(PRESETS)) $('presets').append(el('button', { textContent: k, onclick: () => { efToma.efectos = { ...FABRICA, ...v }; pintarNiveles(); } }));
+$('efOir').onclick = async () => {
+  const er = $('dEfectos').querySelector('.error'); er.textContent = ''; $('efOir').disabled = true;
+  try { await sonar($('efAudio'), efMezcla); if (!$('dEfectos').open) $('efAudio').pause(); } catch (e) { er.textContent = e.message; } finally { $('efOir').disabled = false; }
+};
+$('efListo').onclick = () => $('dEfectos').close();
+$('dEfectos').onclose = () => $('efAudio').pause();
+
+/* ---------- tono según la voz ---------- */
+const NOTAS = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
+const signo = n => n > 0 ? '+' + n : '' + n;
+const nota = m => NOTAS[m % 12] + (Math.floor(m / 12) - 1);
+let perfiles = [];
+// El tono que deja la melodía dentro de la voz. Quien canta puede ir una octava arriba o abajo.
+function sugerir(r, p) {
+  let mejor;
+  for (let n = -7; n <= 7; n++) for (const oct of [0, -12, 12]) {
+    const arriba = Math.max(0, r.hi + n + oct - p.hi), abajo = Math.max(0, p.lo - (r.lo + n + oct));
+    const costo = arriba * 10 + abajo * 8 + Math.abs(n) + (oct ? 6 : 0);
+    if (!mejor || costo < mejor.costo) mejor = { costo, n, oct, arriba, abajo };
+  }
+  return mejor;
+}
+const semis = n => `${n} ${n === 1 ? 'semitono' : 'semitonos'}`;
+function pintarConsejo() {
+  const r = cancion?.rango;
+  $('usarTono').hidden = true; $('consejo').textContent = '';
+  if (!r) { $('rangoTxt').textContent = cancion ? 'Reconociendo el tono…' : ''; return; }
+  const clave = r.tonalidad === null ? '' : `Tonalidad aproximada: ${NOTAS[(r.tonalidad + tono + 12) % 12]} ${r.menor ? 'menor' : 'mayor'}. `;
+  $('rangoTxt').textContent = clave + (r.lo === null ? 'No pude reconocer la melodía.' : `Va de ${nota(r.lo + tono)} a ${nota(r.hi + tono)}.`);
+  const p = perfiles.find(x => x.nombre === $('quien').value);
+  if (!p) { $('consejo').textContent = perfiles.length ? 'Elige quién canta.' : 'Guarda tu voz en «Mi voz» para sugerirte el tono.'; return; }
+  if (r.lo === null) return;
+  const s = sugerir(r, p), oct = s.oct ? `, cantando una octava ${s.oct < 0 ? 'abajo' : 'arriba'}` : '';
+  const sobra = [s.arriba && `${semis(s.arriba)} muy aguda`, s.abajo && `${semis(s.abajo)} muy grave`].filter(Boolean).join(' y ');
+  $('consejo').textContent = (s.n === tono ? `Este tono le queda${oct}.` : `Le conviene ${signo(s.n)}${oct}.`) + (sobra ? ` No cabe completa: queda ${sobra}.` : '');
+  if (s.n !== tono) { $('usarTono').hidden = false; $('usarTono').textContent = `Usar ${signo(s.n)}`; $('usarTono').onclick = aqui(() => ponerTono(s.n)); }
+}
+function ponerPerfiles(ps) {
+  perfiles = ps;
+  const q = localStorage.quien;
+  $('quien').replaceChildren(el('option', { value: '', textContent: 'Elegir' }), ...ps.map(p => el('option', { value: p.nombre, textContent: p.nombre })));
+  $('quien').value = ps.some(p => p.nombre === q) ? q : '';
+  $('vocesLista').replaceChildren(...ps.map(p => el('li', {}, el('span', { textContent: `${p.nombre}: ${nota(p.lo)} a ${nota(p.hi)}` }),
+    botonBorrar(async () => ponerPerfiles(await apij('/perfiles', { method: 'PUT', json: perfiles.filter(x => x.nombre !== p.nombre) }))))));
+}
+$('quien').onchange = () => { localStorage.quien = $('quien').value; pintarConsejo(); };
+const fv = $('dVoces').querySelector('form');
+for (const s of [fv.lo, fv.hi]) for (let m = 28; m <= 88; m++) s.append(el('option', { value: m, textContent: nota(m) }));
+function limpiarVoz() { fv.reset(); fv.lo.value = 45; fv.hi.value = 64; }
+limpiarVoz();
+fv.onsubmit = async e => {
+  e.preventDefault(); pararMedir();
+  const er = fv.querySelector('.error'); er.textContent = '';
+  const n = fv.nombre.value.trim();
+  try {
+    const ps = await apij('/perfiles', { method: 'PUT', json: [...perfiles.filter(p => p.nombre !== n), { nombre: n, lo: +fv.lo.value, hi: +fv.hi.value }] });
+    localStorage.quien = n; ponerPerfiles(ps); limpiarVoz(); $('notaViva').textContent = 'Guardada';
+  } catch (x) { er.textContent = x.message; }
+};
+// YIN: devuelve la nota MIDI (con decimales) o null si no hay una nota clara.
+function detectar(x, sr) {
+  const W = x.length >> 1, max = Math.min(W - 1, Math.floor(sr / 60)), min = Math.floor(sr / 1100);
+  let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i];
+  if (Math.sqrt(e / x.length) < 0.008) return null;
+  const d = new Float32Array(max + 1); let suma = 0; d[0] = 1;
+  for (let t = 1; t <= max; t++) {
+    let s = 0; for (let i = 0; i < W; i++) { const q = x[i] - x[i + t]; s += q * q; }
+    suma += s; d[t] = suma ? s * t / suma : 1;
+  }
+  for (let t = min; t < max; t++) if (d[t] < 0.12) {
+    while (t + 1 < max && d[t + 1] < d[t]) t++;
+    const a = d[t - 1], b = d[t], c = d[t + 1], k = a + c - 2 * b;
+    return 69 + 12 * Math.log2(sr / (t + (k ? (a - c) / (2 * k) : 0)) / 440);
+  }
+  return null;
+}
+let med = null;
+function pararMedir() { if (!med) return; clearInterval(med.reloj); med.flujo.getTracks().forEach(t => t.stop()); med.ent.disconnect(); med = null; $('medir').textContent = 'Medir'; }
+$('medir').onclick = async () => {
+  const er = fv.querySelector('.error'); er.textContent = '';
+  if (med) return pararMedir();
+  $('medir').disabled = true;
+  try {
+    const c = contexto(); await c.resume();
+    const flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    if (!$('dVoces').open) { flujo.getTracks().forEach(t => t.stop()); return; }
+    const ent = c.createMediaStreamSource(flujo), an = c.createAnalyser(); an.fftSize = 2048; ent.connect(an);
+    const x = new Float32Array(2048); let racha = [], lo = null, hi = null;
+    $('medir').textContent = 'Terminar'; $('notaViva').textContent = '–';
+    med = { flujo, ent, reloj: setInterval(() => {
+      an.getFloatTimeDomainData(x);
+      const m = detectar(x, c.sampleRate);
+      $('notaViva').textContent = m === null ? '–' : nota(Math.round(m));
+      if (m === null || (racha.length && Math.abs(m - racha[0]) > .7)) racha = [];
+      if (m !== null) racha.push(m);
+      if (racha.length < 10) return; // medio segundo sostenida
+      const n = Math.round([...racha].sort((a, b) => a - b)[racha.length >> 1]); racha = [];
+      lo = lo === null ? n : Math.min(lo, n); hi = hi === null ? n : Math.max(hi, n);
+      fv.lo.value = Math.max(28, lo); fv.hi.value = Math.min(88, hi);
+    }, 50) };
+  } catch { er.textContent = 'No pude usar el micrófono. Dale permiso, o elige tus notas a mano.'; } finally { $('medir').disabled = false; }
+};
+$('dVoces').onclose = pararMedir;
+
+/* ---------- carpeta ---------- */
+const fc = $('dCarpeta').querySelector('form');
+async function leerConfig() { const c = await apij('/config'); ponerPerfiles(c.perfiles); fc.carpeta.value = c.carpeta; fc.mover.checked = c.existe; }
+const abreCarpeta = $('abrirCarpeta').onclick;
+$('abrirCarpeta').onclick = aqui(async () => { await leerConfig(); abreCarpeta(); });
+const enCarpeta = fn => async e => { const b = e.currentTarget, er = fc.querySelector('.error'); er.textContent = ''; b.disabled = true; try { await fn(); } catch (x) { er.textContent = x.message; } b.disabled = false; };
+$('examinar').onclick = enCarpeta(async () => { const r = await apij('/elegir-carpeta', { method: 'POST' }); if (r.carpeta) fc.carpeta.value = r.carpeta; });
+$('verCarpeta').onclick = enCarpeta(() => api('/abrir-carpeta', { method: 'POST' }));
+fc.onsubmit = async e => {
+  e.preventDefault();
+  const b = fc.querySelector('.fuerte'), er = fc.querySelector('.error'); er.textContent = ''; b.disabled = true; b.textContent = 'Guardando…';
+  try { await apij('/carpeta', { method: 'PUT', json: { carpeta: fc.carpeta.value, mover: fc.mover.checked } }); $('dCarpeta').close(); cargar(); } catch (x) { er.textContent = x.message; }
+  b.disabled = false; b.textContent = 'Guardar carpeta';
+};
+aqui(leerConfig)();
 
 /* ---------- editor ---------- */
 let ed = [], cual = 0, sucio = false;

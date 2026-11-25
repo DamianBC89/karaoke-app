@@ -1,72 +1,169 @@
-:root{--azul:#2430c4;--noche:#120e59;--hielo:#e9ecff;--papel:#fff;--ambar:#ffd633;--rosa:#e0246e;--tenue:#b0b9f0}
+:root{--fondo:#0f0f10;--sup:#222225;--sup2:#36363b;--texto:#f1f1f1;--tenue:#aaaab2;--rosa:#e0246e;--ambar:#ffd633;--escena:#1b1f8f;--mal:#ff8fb3;--alto:60px;--lado:216px}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--hielo);color:var(--noche);font:17px/1.45 Bahnschrift,"Segoe UI",sans-serif}
+html{color-scheme:dark}
+body{margin:0;background:var(--fondo);color:var(--texto);font:15px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
-button{min-height:44px;padding:8px 18px;border:2px solid currentColor;border-radius:99px;background:none;cursor:pointer}
-button.fuerte{background:var(--ambar);border-color:var(--ambar);color:var(--noche);font-weight:700}
+button{min-height:44px;padding:8px 18px;border:0;border-radius:99px;background:var(--sup);cursor:pointer;font-weight:600}
+button:hover:not(:disabled){background:var(--sup2)}
+button.fuerte{background:var(--texto);color:#0f0f10}
+button.fuerte:hover:not(:disabled){background:#d4d4d8}
 button:disabled{opacity:.45;cursor:default}
-:focus-visible{outline:3px solid var(--rosa);outline-offset:2px}
-input,select,textarea{border:2px solid var(--noche);border-radius:8px;padding:8px 12px;background:var(--papel);color:var(--noche);min-height:44px;min-width:0}
-input[type=range]{accent-color:var(--ambar);padding:0;border:0;background:none;flex:1}
-input[type=checkbox]{width:22px;min-height:22px}
-.fila{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.centro{justify-content:center}
-#msg{margin:0;padding:12px 24px;background:#ffd9e6;color:#a8003f;position:sticky;top:0;z-index:5}
-#biblioteca{max-width:980px;margin:0 auto;padding:40px 24px}
-header{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap;margin-bottom:24px}
-h1{font-size:clamp(40px,7vw,76px);line-height:.95;margin:0;font-stretch:75%;color:var(--azul)}
-#buscar{width:100%}
-#lista{list-style:none;padding:0;margin:18px 0}
-#lista li{display:flex;gap:14px;align-items:center;border-bottom:2px solid #cbd1fa;padding:6px 0}
-#lista .abrir{flex:1;min-width:0;border:0;border-radius:8px;text-align:left;padding:10px}
-#lista .abrir:hover:not(:disabled){background:#d7dcff}
-#lista .abrir:disabled{opacity:1}
-#lista b{display:block;font-size:23px;overflow-wrap:anywhere}
-.mal,.error{color:#a8003f}
-.vacio{padding:30px 0!important;max-width:56ch}
-#escenario{min-height:100vh;background:var(--azul);color:#fff;display:flex;flex-direction:column}
-.barra{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 20px}
-#rotulo,#edRotulo{flex:1;min-width:140px;font-size:20px;overflow-wrap:anywhere}
-#letra{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.35em;text-align:center;padding:20px 5vw;min-height:280px;font-weight:700;font-size:clamp(32px,5.6vw,104px);line-height:1.12}
-#letra .sig{font-size:.55em;color:var(--tenue);font-weight:400}
+:focus-visible{outline:2px solid var(--ambar);outline-offset:2px}
+input,select,textarea{border:1px solid #48484f;border-radius:8px;padding:8px 12px;background:#161618;min-height:44px;min-width:0}
+input[type=range]{accent-color:var(--rosa);padding:0;border:0;background:none;flex:1}
+input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--rosa)}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.redondo{width:44px;padding:0;display:inline-grid;place-items:center;background:none;flex:none}
+.fila{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ayuda{max-width:70ch;color:var(--tenue)}
+.mal,.error{color:var(--mal)}
+#msg{margin:0;padding:12px 24px;background:#5c0f30;position:fixed;bottom:20px;left:20px;right:20px;width:fit-content;border-radius:10px;z-index:30}
+
+/* barra de arriba y menú */
+#tope{position:sticky;top:0;z-index:10;height:var(--alto);display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--fondo)}
+#marca{display:flex;align-items:center;gap:9px;padding:0 8px 0 0;background:none!important;font-size:21px;font-weight:700;letter-spacing:-.02em;font-family:Bahnschrift,"Segoe UI",sans-serif}
+#marca img{width:34px;height:34px}
+#buscador{flex:1;display:flex;justify-content:center;min-width:0}
+#buscar{width:100%;max-width:600px;border-radius:99px;padding:8px 20px}
+#agregar{position:relative}
+#agregar summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 18px 0 12px;border-radius:99px;background:var(--sup);font-weight:600;cursor:pointer}
+#agregar summary::-webkit-details-marker{display:none}
+#agregar summary:hover{background:var(--sup2)}
+#agregar div{position:absolute;right:0;top:52px;width:230px;padding:8px 0;border-radius:12px;background:var(--sup);box-shadow:0 8px 30px #000a}
+#agregar div button{width:100%;border-radius:0;display:flex;gap:14px;align-items:center;font-weight:400;background:none}
+#agregar div button:hover{background:var(--sup2)!important}
+#lado{position:fixed;top:var(--alto);left:0;bottom:0;width:var(--lado);padding:12px;z-index:9;background:var(--fondo)}
+#lado button{width:100%;display:flex;gap:20px;align-items:center;border-radius:10px;padding:8px 12px;background:none;font-weight:400;text-align:left}
+#lado button:hover:not(:disabled){background:var(--sup)}
+#lado button.aqui{background:var(--sup);font-weight:600}
+#biblioteca,#editor{margin-left:var(--lado);padding:8px 24px 60px}
+
+/* biblioteca */
+#chips{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 18px;scrollbar-width:none}
+#chips button{border-radius:8px;min-height:44px;padding:4px 14px;white-space:nowrap}
+#chips button[aria-pressed=true]{background:var(--texto);color:#0f0f10}
+#lista{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:32px 16px}
+#lista li{min-width:0;position:relative}
+.abrir{display:block;width:100%;padding:0;border-radius:12px;background:none!important;text-align:left;font-weight:400}
+.abrir:disabled{opacity:1}
+.mini{position:relative;display:block;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--escena)}
+.mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mini .nombre{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:14px;font:700 24px/1.1 Bahnschrift,"Segoe UI",sans-serif;overflow:hidden;overflow-wrap:anywhere}
+.mini .dur{position:absolute;right:8px;bottom:8px;padding:1px 6px;border-radius:5px;background:#000c;font-size:13px;font-weight:600}
+.mini .paso{position:absolute;inset:0;display:grid;place-items:center;background:#000b;font-weight:600;text-align:center;padding:12px}
+.mini .paso::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:35%;background:var(--rosa);animation:va 1.4s infinite linear}
+@keyframes va{from{left:-35%}to{left:100%}}
+@media(prefers-reduced-motion:reduce){.mini .paso::after{animation:none}}
+.abrir b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:10px;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.abrir .det{color:var(--tenue);font-size:14px}
+.abrir .det.mal{color:var(--mal)}
+.abrir:hover:not(:disabled) .mini{box-shadow:0 0 0 3px var(--sup2)}
+#lista .pie{display:flex;gap:8px;margin-top:6px}
+#lista .pie button{font-size:13px;padding:4px 14px}
+#lista .vacio{grid-column:1/-1;padding:50px 0;max-width:56ch;color:var(--tenue);font-size:17px}
+
+/* página de la canción */
+#escenario{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;max-width:1760px;margin:0 auto;padding:12px 24px 60px}
+#reproductor{container-type:inline-size;background:var(--escena);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+#letra{aspect-ratio:16/8;min-height:230px;display:flex;flex-direction:column;justify-content:center;gap:.35em;text-align:center;padding:16px 4cqw;overflow:hidden;font:700 clamp(25px,5.6cqw,104px)/1.12 Bahnschrift,"Segoe UI",sans-serif;cursor:pointer}
+#letra .sig{font-size:.55em;color:#b3bbf5;font-weight:400}
 #letra .ant{font-size:.55em;color:#8e99ea;font-weight:400}
 #letra .pal{background:linear-gradient(90deg,var(--ambar) 50%,#fff 50%) 100% 0/200.5% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
 #letra .cuenta{color:var(--ambar)}
-#yt{flex:1;min-height:360px;display:flex}
-#yt iframe{border:0;flex:1;width:100%}
-.controles{background:var(--noche);padding:16px 20px}
-#tiempoFila{margin-bottom:12px;flex-wrap:nowrap}
-.tono{display:flex;gap:8px;align-items:center}
-.tono button{width:44px;padding:0;font-size:22px}
-.tono b{min-width:2.2ch;text-align:center;font-size:22px}
-#grabar.activo{background:var(--rosa);border-color:var(--rosa)}
-#aviso{text-align:center;margin:8px 0 0;min-height:1.4em}
-.toma{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-top:1px solid #4a50b8;padding:12px 0}
-.toma label{display:flex;gap:8px;align-items:center}
+.mandos{background:#0c0d3d;padding:6px 12px 10px}
+#pos{display:block;width:100%;min-height:32px}
+.mandos .redondo:hover:not(:disabled){background:#ffffff22}
+#tiempo{font-variant-numeric:tabular-nums}
+.tono{display:flex;gap:2px;align-items:center}
+.tono b{min-width:2.4ch;text-align:center;font-size:18px}
+.mandos .libre{flex:1}
+#grabar{background:#ffffff24}
+#grabar:hover:not(:disabled){background:#ffffff38}
+#grabar.activo{background:var(--rosa)}
+#nivelFila{display:flex;gap:8px;align-items:center}
+#reproductor:fullscreen{border-radius:0}
+#reproductor:fullscreen #letra{flex:1;aspect-ratio:auto}
+#rotulo{margin:14px 0 2px;font-size:21px;line-height:1.3;overflow-wrap:anywhere}
+.bajo{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#artista{color:var(--tenue);font-size:15px}
+#filaVoz{margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--sup);display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap}
+#filaVoz label{display:flex;gap:8px;align-items:center}
+#filaVoz select{max-width:200px}
+#usarTono{background:var(--ambar);color:#0f0f10}
+#usarTono:hover:not(:disabled){background:#ffe680}
+#aviso{margin:12px 0 0;min-height:1.4em}
+#escenario h2{font-size:19px;margin:20px 0 4px}
+.toma{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #333338;padding:14px 0}
+.toma>span{flex:1 0 100%;font-weight:600}
+.toma label{display:flex;gap:8px;align-items:center;color:var(--tenue)}
 .toma input[type=range]{width:110px;flex:none}
-.toma audio{height:44px}
-.toma input[type=number]{width:96px}
-:fullscreen .barra,:fullscreen #tomas{display:none}
-#editor{max-width:980px;margin:0 auto;padding:0 20px 60px}
-#editor .barra{padding:14px 0}
-.ayuda{max-width:70ch}
-.pegado{position:sticky;top:0;background:var(--hielo);padding:10px 0;z-index:1}
+.toma input[type=number]{width:96px;color:var(--texto)}
+.toma audio{height:44px;flex:1 0 100%;max-width:100%}
+#siguientes{list-style:none;padding:0;margin:0;display:grid;gap:10px;align-content:start}
+#siguientes .abrir{display:grid;grid-template-columns:160px 1fr;gap:10px;align-items:start}
+#siguientes .mini{border-radius:8px}
+#siguientes .mini .nombre{font-size:15px;padding:8px}
+#siguientes b{margin-top:0;font-size:15px}
+
+/* editor */
+#editor .barra{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#edRotulo{flex:1;min-width:140px;font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.pegado{position:sticky;top:var(--alto);background:var(--fondo);padding:10px 0;z-index:1}
 .pegado input{width:90px}
-#edT{min-width:6ch;font-size:20px}
+#edT{min-width:6ch;font-size:20px;font-variant-numeric:tabular-nums}
 #edLineas{list-style:none;padding:0}
 #edLineas li{display:flex;gap:8px;padding:5px;border-radius:10px}
-#edLineas li.revisar{background:#ffe98a}
-#edLineas li.activa{box-shadow:0 0 0 3px var(--rosa)}
+#edLineas li.revisar{background:#5b4a00}
+#edLineas li.activa{box-shadow:0 0 0 2px var(--rosa)}
 #edLineas .txt{flex:1}
 #edLineas .num{width:92px}
-#edLineas button{padding:8px 12px}
-details{margin-top:24px}
-summary{cursor:pointer;padding:10px 0}
+#edLineas button{padding:8px 14px}
+#editor details{margin-top:24px}
+#editor summary{cursor:pointer;padding:10px 0}
 textarea{width:100%}
-dialog{border:0;border-radius:16px;padding:26px;width:min(560px,94vw);color:var(--noche)}
-dialog::backdrop{background:#120e59cc}
-dialog h2{margin:0 0 14px;font-size:30px}
+
+/* ventanas */
+dialog{border:0;border-radius:14px;padding:24px;width:min(560px,94vw);background:var(--sup);color:var(--texto)}
+dialog::backdrop{background:#000b}
+dialog button:not(.fuerte){background:var(--sup2)}
+dialog button:not(.fuerte):hover:not(:disabled){background:#48484f}
+dialog h2{margin:0 0 14px;font-size:23px}
 dialog label{display:block;margin-bottom:12px}
 dialog label>*{width:100%}
-@media(max-width:700px){#edLineas li{flex-wrap:wrap}#edLineas .txt{flex:1 0 100%}}
+dialog label.nivel{display:grid;grid-template-columns:170px 1fr 48px;gap:12px;align-items:center;margin:0}
+dialog label.check{display:flex;gap:10px;align-items:center;margin-top:12px}
+dialog label.check>input{width:22px;flex:none}
+#presets{margin-bottom:8px}
+#efAudio{width:100%;margin-top:10px}
+#notaViva{font-size:34px;min-width:5ch;color:var(--ambar)}
+#vocesLista{list-style:none;padding:0;margin:0 0 10px}
+#vocesLista li{display:flex;gap:10px;align-items:center;border-bottom:1px solid #48484f;padding:6px 0}
+#vocesLista span{flex:1;overflow-wrap:anywhere}
+
+@media(max-width:1100px){
+  :root{--lado:84px}
+  #lado{padding:6px}
+  #lado button{flex-direction:column;gap:4px;font-size:12px;padding:12px 2px;text-align:center}
+  #escenario{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:640px){
+  :root{--lado:0px}
+  #lado{top:auto;width:auto;right:0;display:flex;padding:0 4px;border-top:1px solid #333338}
+  #lado button{padding:6px 2px}
+  body{padding-bottom:66px}
+  #msg{bottom:80px}
+  #tope{gap:8px;padding:0 10px}
+  #marca span,#agregar summary span{display:none}
+  #marca{padding:0;min-width:44px}
+  #agregar summary{padding:0 10px}
+  #biblioteca,#editor{padding:4px 12px 30px}
+  #escenario{padding:0 0 30px}
+  #reproductor{border-radius:0}
+  .info{padding:0 12px}
+  #siguientes{padding:0 12px}
+  .mandos .libre{display:none}
+  #edLineas li{flex-wrap:wrap}
+  #edLineas .txt{flex:1 0 100%}
+  dialog label.nivel{grid-template-columns:105px 1fr 44px;gap:8px}
+}
