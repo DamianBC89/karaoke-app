@@ -1,0 +1,72 @@
+:root{--azul:#2430c4;--noche:#120e59;--hielo:#e9ecff;--papel:#fff;--ambar:#ffd633;--rosa:#e0246e;--tenue:#b0b9f0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--hielo);color:var(--noche);font:17px/1.45 Bahnschrift,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 18px;border:2px solid currentColor;border-radius:99px;background:none;cursor:pointer}
+button.fuerte{background:var(--ambar);border-color:var(--ambar);color:var(--noche);font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--rosa);outline-offset:2px}
+input,select,textarea{border:2px solid var(--noche);border-radius:8px;padding:8px 12px;background:var(--papel);color:var(--noche);min-height:44px;min-width:0}
+input[type=range]{accent-color:var(--ambar);padding:0;border:0;background:none;flex:1}
+input[type=checkbox]{width:22px;min-height:22px}
+.fila{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.centro{justify-content:center}
+#msg{margin:0;padding:12px 24px;background:#ffd9e6;color:#a8003f;position:sticky;top:0;z-index:5}
+#biblioteca{max-width:980px;margin:0 auto;padding:40px 24px}
+header{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap;margin-bottom:24px}
+h1{font-size:clamp(40px,7vw,76px);line-height:.95;margin:0;font-stretch:75%;color:var(--azul)}
+#buscar{width:100%}
+#lista{list-style:none;padding:0;margin:18px 0}
+#lista li{display:flex;gap:14px;align-items:center;border-bottom:2px solid #cbd1fa;padding:6px 0}
+#lista .abrir{flex:1;min-width:0;border:0;border-radius:8px;text-align:left;padding:10px}
+#lista .abrir:hover:not(:disabled){background:#d7dcff}
+#lista .abrir:disabled{opacity:1}
+#lista b{display:block;font-size:23px;overflow-wrap:anywhere}
+.mal,.error{color:#a8003f}
+.vacio{padding:30px 0!important;max-width:56ch}
+#escenario{min-height:100vh;background:var(--azul);color:#fff;display:flex;flex-direction:column}
+.barra{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 20px}
+#rotulo,#edRotulo{flex:1;min-width:140px;font-size:20px;overflow-wrap:anywhere}
+#letra{flex:1;display:flex;flex-direction:column;justify-content:center;gap:.35em;text-align:center;padding:20px 5vw;min-height:280px;font-weight:700;font-size:clamp(32px,5.6vw,104px);line-height:1.12}
+#letra .sig{font-size:.55em;color:var(--tenue);font-weight:400}
+#letra .ant{font-size:.55em;color:#8e99ea;font-weight:400}
+#letra .pal{background:linear-gradient(90deg,var(--ambar) 50%,#fff 50%) 100% 0/200.5% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
+#letra .cuenta{color:var(--ambar)}
+#yt{flex:1;min-height:360px;display:flex}
+#yt iframe{border:0;flex:1;width:100%}
+.controles{background:var(--noche);padding:16px 20px}
+#tiempoFila{margin-bottom:12px;flex-wrap:nowrap}
+.tono{display:flex;gap:8px;align-items:center}
+.tono button{width:44px;padding:0;font-size:22px}
+.tono b{min-width:2.2ch;text-align:center;font-size:22px}
+#grabar.activo{background:var(--rosa);border-color:var(--rosa)}
+#aviso{text-align:center;margin:8px 0 0;min-height:1.4em}
+.toma{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-top:1px solid #4a50b8;padding:12px 0}
+.toma label{display:flex;gap:8px;align-items:center}
+.toma input[type=range]{width:110px;flex:none}
+.toma audio{height:44px}
+.toma input[type=number]{width:96px}
+:fullscreen .barra,:fullscreen #tomas{display:none}
+#editor{max-width:980px;margin:0 auto;padding:0 20px 60px}
+#editor .barra{padding:14px 0}
+.ayuda{max-width:70ch}
+.pegado{position:sticky;top:0;background:var(--hielo);padding:10px 0;z-index:1}
+.pegado input{width:90px}
+#edT{min-width:6ch;font-size:20px}
+#edLineas{list-style:none;padding:0}
+#edLineas li{display:flex;gap:8px;padding:5px;border-radius:10px}
+#edLineas li.revisar{background:#ffe98a}
+#edLineas li.activa{box-shadow:0 0 0 3px var(--rosa)}
+#edLineas .txt{flex:1}
+#edLineas .num{width:92px}
+#edLineas button{padding:8px 12px}
+details{margin-top:24px}
+summary{cursor:pointer;padding:10px 0}
+textarea{width:100%}
+dialog{border:0;border-radius:16px;padding:26px;width:min(560px,94vw);color:var(--noche)}
+dialog::backdrop{background:#120e59cc}
+dialog h2{margin:0 0 14px;font-size:30px}
+dialog label{display:block;margin-bottom:12px}
+dialog label>*{width:100%}
+@media(max-width:700px){#edLineas li{flex-wrap:wrap}#edLineas .txt{flex:1 0 100%}}

@@ -1,0 +1,7 @@
+demucs
+faster-whisper
+stable-ts
+fastapi
+uvicorn[standard]
+python-multipart
+soundfile
