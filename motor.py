@@ -455,3 +455,24 @@ def portada(original, video, destino: Path):
             _a_salida(destino, *desde, "-i", original, "-map", "0:v:0", "-frames:v", 1, "-vf", "scale='min(960,iw)':-2", "-q:v", 3)
     except (RuntimeError, OSError):
         pass
+
+
+def cdg_a_mp4(cdg: Path, audio: Path, destino: Path):
+    """CD+G (300x216, 300 paquetes por segundo) a 1080p. Escala exacta x5 sin suavizar, para que los pixeles se vean nítidos."""
+    if not duracion_ok(audio):
+        raise RuntimeError("No pude leer la música de ese karaoke.")
+    v = ("[0:v]fps=30,scale=1500:1080:flags=neighbor,pad=1920:1080:210:0:black,"
+         "tpad=stop_mode=clone:stop=-1,format=yuv420p[v]")
+    base = ["-f", "cdg", "-i", cdg, "-i", audio, "-filter_complex", v, "-map", "[v]", "-map", "1:a:0",
+            "-shortest", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart"]
+    try:
+        _a_salida(destino, *base, "-c:v", "h264_nvenc", "-cq", "20", "-preset", "p5")
+    except RuntimeError:
+        _a_salida(destino, *base, "-c:v", "libx264", "-crf", "18", "-preset", "fast")
+
+
+def duracion_ok(p: Path) -> bool:
+    try:
+        return duracion(p) > 1
+    except ValueError:
+        return False

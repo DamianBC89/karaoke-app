@@ -131,7 +131,7 @@ function botones() {
 
 /* ---------- escenario ---------- */
 let cancion, tono = 0, lineas = [], actual = -2, grab = null, ocupado = false;
-function ver(q) { for (const s of ['biblioteca', 'escenario', 'editor']) $(s).hidden = s !== q; $('lado').hidden = q === 'escenario' && innerWidth > 640; $('volver').classList.toggle('aqui', q === 'biblioteca'); scrollTo(0, 0); }
+function ver(q) { for (const s of ['biblioteca', 'escenario', 'editor', 'cdg']) $(s).hidden = s !== q; $('lado').hidden = q === 'escenario' && innerWidth > 640; $('volver').classList.toggle('aqui', q === 'biblioteca'); $('irCdg').classList.toggle('aqui', q === 'cdg'); scrollTo(0, 0); }
 async function abrir(id) {
   detener(false);
   cancion = await apij('/canciones/' + id);
@@ -162,7 +162,7 @@ $('menos').onclick = aqui(() => tono > -7 && ponerTono(tono - 1));
 $('mas').onclick = aqui(() => tono < 7 && ponerTono(tono + 1));
 $('tocar').onclick = aqui(alternar);
 $('pos').oninput = e => saltar(+e.target.value);
-$('volver').onclick = () => { if (!$('biblioteca').hidden) return; if (!$('editor').hidden) return $('edVolver').click(); carga++; detener(false); buffer = null; $('tomas').replaceChildren(); $('siguientes').replaceChildren(); if (document.fullscreenElement) document.exitFullscreen(); ver('biblioteca'); pintarLista(); cargar(); };
+$('volver').onclick = () => { if (!$('biblioteca').hidden) return; if (!$('cdg').hidden) { ver('biblioteca'); return cargar(); } if (!$('editor').hidden) return $('edVolver').click(); carga++; detener(false); buffer = null; $('tomas').replaceChildren(); $('siguientes').replaceChildren(); if (document.fullscreenElement) document.exitFullscreen(); ver('biblioteca'); pintarLista(); cargar(); };
 $('letra').onclick = () => { if (!$('tocar').disabled) $('tocar').click(); };
 $('pantalla').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('reproductor').requestFullscreen();
 $('bajarVideo').onclick = aqui(async () => {
@@ -295,14 +295,50 @@ const FABRICA = { ruido: 0, graves: 0, agudos: 0, cuerpo: 40, coro: 0, eco: 0, e
 const PRESETS = { 'Natural': {}, 'Estudio': { ruido: 30, agudos: 2, cuerpo: 60, reverb: 15, salon: 20 }, 'Salón': { reverb: 40, salon: 50 }, 'Concierto': { cuerpo: 60, eco: 30, eco_ms: 320, reverb: 50, salon: 85 }, 'Balada': { agudos: 1, coro: 25, eco: 25, eco_ms: 280, reverb: 35, salon: 60 } };
 let efToma, efMezcla;
 const niveles = [...document.querySelectorAll('[data-ef]')];
-function pintarNiveles() { for (const n of niveles) { n.value = efToma.efectos[n.dataset.ef]; n.nextElementSibling.value = n.value; } }
+function pintarNiveles() { for (const n of niveles) { n.value = efToma.efectos[n.dataset.ef]; dibujarPerilla(n); } }
 function abrirEfectos(t, mezcla) {
   detener(); document.querySelectorAll('#tomas audio').forEach(a => a.pause());
   efToma = t; efMezcla = mezcla; pintarNiveles();
   $('efAudio').hidden = true; $('efAudio').removeAttribute('src'); $('dEfectos').querySelector('.error').textContent = '';
   $('dEfectos').showModal();
 }
-for (const n of niveles) n.oninput = () => { efToma.efectos[n.dataset.ef] = +n.value; n.nextElementSibling.value = n.value; };
+// Perillas: arrastrar arriba/abajo, rueda, flechas; doble clic = de fábrica.
+function dibujarPerilla(n) {
+  const g = n.parentElement.querySelector('.giro'), a = +n.min, b = +n.max, v = +n.value, f = (v - a) / (b - a);
+  const ang = x => (-135 + 270 * x) * Math.PI / 180, pt = (x, r) => [50 + r * Math.sin(ang(x)), 50 - r * Math.cos(ang(x))];
+  const arco = (x0, x1) => { const [p, q] = pt(x0, 42), [r, s] = pt(x1, 42); return `M${p} ${q}A42 42 0 ${Math.abs(x1 - x0) > 2 / 3 ? 1 : 0} ${x1 > x0 ? 1 : 0} ${r} ${s}`; };
+  const cero = a < 0 ? .5 : 0, [px, py] = pt(f, 22);
+  let marcas = ''; for (let k = 0; k <= 10; k++) { const [x1, y1] = pt(k / 10, 47), [x2, y2] = pt(k / 10, k % 5 ? 44 : 42.5); marcas += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }
+  g.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><g stroke="#6a6a72" stroke-width="1.6">${marcas}</g>
+    <path d="${arco(0, 1)}" fill="none" stroke="#2c2c31" stroke-width="5" stroke-linecap="round"/>
+    ${Math.abs(f - cero) > .004 ? `<path d="${arco(Math.min(cero, f), Math.max(cero, f))}" fill="none" stroke="#ffb44a" stroke-width="5" stroke-linecap="round"/>` : ''}
+    <circle cx="50" cy="50" r="33" fill="url(#metal)"/><circle cx="50" cy="50" r="33" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="2"/>
+    <circle cx="50" cy="50" r="27" fill="#26262b" stroke="#ffffff1c"/>
+    <line x1="50" y1="50" x2="${px}" y2="${py}" stroke="#f4f4f6" stroke-width="4.5" stroke-linecap="round" transform="translate(${(px - 50) * .25} ${(py - 50) * .25})"/></svg>`;
+  g.ariaValueMin = a; g.ariaValueMax = b; g.ariaValueNow = v; g.ariaValueText = v + g.dataset.unidad;
+  n.nextElementSibling.value = (a < 0 && v > 0 ? '+' : '') + v + g.dataset.unidad;
+}
+document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="metal" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#6b6b73"/><stop offset=".55" stop-color="#3a3a40"/><stop offset="1" stop-color="#1c1c20"/></radialGradient></defs></svg>');
+function ponerNivel(n, v) {
+  v = Math.round(Math.max(+n.min, Math.min(+n.max, v)));
+  if (v === +n.value) return;
+  n.value = v; efToma.efectos[n.dataset.ef] = v; dibujarPerilla(n);
+}
+for (const n of niveles) {
+  const g = n.parentElement.querySelector('.giro'), paso = (+n.max - +n.min) / 100;
+  let y0, v0;
+  g.onpointerdown = e => { g.setPointerCapture(e.pointerId); y0 = e.clientY; v0 = +n.value; g.focus(); };
+  g.onpointermove = e => { if (y0 === undefined) return; ponerNivel(n, v0 + (y0 - e.clientY) * (+n.max - +n.min) / (e.shiftKey ? 600 : 180)); };
+  g.onpointerup = g.onpointercancel = () => { y0 = undefined; };
+  g.onwheel = e => { e.preventDefault(); ponerNivel(n, +n.value + Math.sign(-e.deltaY) * Math.max(1, Math.round(paso * 2))); };
+  g.ondblclick = () => ponerNivel(n, FABRICA[n.dataset.ef]);
+  g.onkeydown = e => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (d) ponerNivel(n, +n.value + d * Math.max(1, Math.round(paso)));
+    else if (e.key === 'Home') ponerNivel(n, +n.min); else if (e.key === 'End') ponerNivel(n, +n.max); else return;
+    e.preventDefault();
+  };
+}
 for (const [k, v] of Object.entries(PRESETS)) $('presets').append(el('button', { textContent: k, onclick: () => { efToma.efectos = { ...FABRICA, ...v }; pintarNiveles(); } }));
 $('efOir').onclick = async () => {
   const er = $('dEfectos').querySelector('.error'); er.textContent = ''; $('efOir').disabled = true;
@@ -423,6 +459,67 @@ fc.onsubmit = async e => {
   b.disabled = false; b.textContent = 'Guardar carpeta';
 };
 aqui(leerConfig)();
+
+/* ---------- CDG a MP4 ---------- */
+let cdgPares = [];
+const base = n => n.replace(/\.[^.]+$/, '').toLowerCase().trim();
+function juntarCdg(archivos) {
+  const grupos = new Map();
+  for (const f of archivos) {
+    const ext = (f.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase();
+    if (ext === 'zip') { cdgPares.push({ nombre: f.name.replace(/\.zip$/i, ''), zip: f, estado: 'listo' }); continue; }
+    if (!['cdg', 'mp3', 'wav', 'ogg', 'm4a'].includes(ext)) continue;
+    const k = base(f.name), g = grupos.get(k) || { nombre: f.name.replace(/\.[^.]+$/, '') };
+    if (ext === 'cdg') g.cdg = f; else g.audio = f;
+    grupos.set(k, g);
+  }
+  for (const g of grupos.values()) {
+    const ya = cdgPares.find(p => !p.zip && base(p.nombre) === base(g.nombre) && p.estado !== 'hecho');
+    if (ya) { ya.cdg ||= g.cdg; ya.audio ||= g.audio; ya.estado = ya.cdg && ya.audio ? 'listo' : 'falta'; continue; }
+    cdgPares.push({ ...g, estado: g.cdg && g.audio ? 'listo' : 'falta' });
+  }
+  pintarCdg();
+}
+function pintarCdg() {
+  const txt = p => ({ listo: ['Listo para convertir', ''], falta: [p.cdg ? 'Falta la música (.mp3 con el mismo nombre)' : 'Falta la letra (.cdg con el mismo nombre)', 'mal'],
+    subiendo: ['Subiendo…', ''], cola: ['En espera', ''], trabajando: ['Convirtiendo…', ''], hecho: ['Listo: ' + p.archivo, 'bien'], error: [p.error, 'mal'] })[p.estado];
+  $('cdgLista').replaceChildren(...cdgPares.map(p => {
+    const [t, c] = txt(p), li = el('li', {}, el('b', { textContent: p.nombre }), el('span', { className: 'det ' + c, textContent: t }));
+    if (!['subiendo', 'cola', 'trabajando'].includes(p.estado)) li.append(el('button', { textContent: 'Quitar', onclick: () => { cdgPares = cdgPares.filter(x => x !== p); pintarCdg(); } }));
+    return li;
+  }));
+  $('cdgConvertir').disabled = !cdgPares.some(p => p.estado === 'listo');
+  if (cdgPares.some(p => p.estado === 'hecho') && !$('cdgLista').querySelector('.abrirExp')) $('cdgLista').append(el('li', { className: 'abrirExp' }, el('button', { textContent: 'Abrir carpeta de Exportados', onclick: aqui(() => api('/abrir-carpeta', { method: 'POST' })) })));
+}
+$('irCdg').onclick = () => { if (grab || ocupado || !$('editor').hidden) return; carga++; detener(false); buffer = null; if (document.fullscreenElement) document.exitFullscreen(); ver('cdg'); pintarCdg(); };
+$('cdgArchivos').onchange = e => { juntarCdg([...e.target.files]); e.target.value = ''; };
+$('cdgCarpeta').onclick = () => { const i = el('input', { type: 'file', multiple: true }); i.webkitdirectory = true; i.onchange = () => juntarCdg([...i.files]); i.click(); };
+for (const ev of ['dragenter', 'dragover']) $('soltar').addEventListener(ev, e => { e.preventDefault(); $('soltar').classList.add('encima'); });
+for (const ev of ['dragleave', 'drop']) $('soltar').addEventListener(ev, () => $('soltar').classList.remove('encima'));
+$('soltar').addEventListener('drop', e => { e.preventDefault(); juntarCdg([...e.dataTransfer.files]); });
+$('cdgConvertir').onclick = aqui(async () => {
+  for (const p of cdgPares.filter(x => x.estado === 'listo')) {
+    p.estado = 'subiendo'; pintarCdg();
+    const f = new FormData(); f.append('nombre', p.nombre);
+    if (p.zip) f.append('zip', p.zip); else { f.append('cdg', p.cdg); f.append('audio', p.audio); }
+    try { p.id = (await apij('/cdg', { method: 'POST', body: f })).id; p.estado = 'cola'; } catch (e) { p.estado = 'error'; p.error = e.message; }
+    pintarCdg();
+  }
+  vigilarCdg();
+});
+let relojCdg;
+function vigilarCdg() {
+  clearTimeout(relojCdg);
+  if (!cdgPares.some(p => ['cola', 'trabajando'].includes(p.estado))) return;
+  relojCdg = setTimeout(async () => {
+    try {
+      const t = await apij('/cdg');
+      for (const p of cdgPares) { const x = t[p.id]; if (x && ['cola', 'trabajando'].includes(p.estado)) Object.assign(p, x); }
+      pintarCdg();
+    } catch { }
+    vigilarCdg();
+  }, 1500);
+}
 
 /* ---------- editor ---------- */
 let ed = [], cual = 0, sucio = false;

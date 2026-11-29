@@ -124,14 +124,13 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 textarea{width:100%}
 
 /* ventanas */
-dialog{border:0;border-radius:14px;padding:24px;width:min(560px,94vw);background:var(--sup);color:var(--texto)}
+dialog{border:0;border-radius:14px;padding:24px;width:min(560px,94vw);max-height:94vh;overflow:auto;background:var(--sup);color:var(--texto)}
 dialog::backdrop{background:#000b}
 dialog button:not(.fuerte){background:var(--sup2)}
 dialog button:not(.fuerte):hover:not(:disabled){background:#48484f}
 dialog h2{margin:0 0 14px;font-size:23px}
 dialog label{display:block;margin-bottom:12px}
 dialog label>*{width:100%}
-dialog label.nivel{display:grid;grid-template-columns:170px 1fr 48px;gap:12px;align-items:center;margin:0}
 dialog label.check{display:flex;gap:10px;align-items:center;margin-top:12px}
 dialog label.check>input{width:22px;flex:none}
 #presets{margin-bottom:8px}
@@ -165,5 +164,36 @@ dialog label.check>input{width:22px;flex:none}
   .mandos .libre{display:none}
   #edLineas li{flex-wrap:wrap}
   #edLineas .txt{flex:1 0 100%}
-  dialog label.nivel{grid-template-columns:105px 1fr 44px;gap:8px}
 }
+
+/* efectos: rack de perillas */
+#dEfectos{width:min(760px,96vw)}
+.oculto{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.rack{display:grid;gap:12px;margin:4px 0 6px}
+.rack section{background:linear-gradient(#2a2a2f,#1d1d21);border:1px solid #3d3d44;border-radius:12px;padding:10px 14px 14px;box-shadow:inset 0 1px 0 #ffffff14}
+.rack h3{margin:0 0 8px;font:600 13px/1 "Segoe UI",sans-serif;color:var(--tenue);display:flex;align-items:center;gap:8px}
+.rack h3::before{content:"";width:8px;height:8px;border-radius:50%;background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+.perillas{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px 8px}
+.perilla{user-select:none;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:13px;color:var(--tenue)}
+.perilla output{min-width:64px;padding:2px 8px;border-radius:5px;background:#0b0c0a;border:1px solid #333;color:#ffb44a;font:600 14px/1.4 Consolas,"Cascadia Mono",monospace;text-shadow:0 0 6px #ff9d2a88}
+.giro{width:64px;height:64px;border-radius:50%;cursor:ns-resize;touch-action:none;outline-offset:4px}
+.giro svg{width:100%;height:100%;display:block}
+.giro:focus-visible{outline:2px solid var(--ambar)}
+.perilla span{line-height:1.2}
+@media(max-width:480px){.perillas{grid-template-columns:repeat(3,1fr)}.giro{width:56px;height:56px}}
+
+/* CDG a MP4 */
+#cdg{margin-left:var(--lado);padding:8px 24px 60px;max-width:calc(900px + var(--lado))}
+#cdg h1{font-size:24px;margin:8px 0}
+#soltar{display:grid;place-items:center;gap:4px;margin:18px 0 14px;padding:36px 16px;border:2px dashed #4a4a52;border-radius:14px;text-align:center;cursor:pointer;color:var(--tenue)}
+#soltar b{color:var(--texto);font-size:18px}
+#soltar.encima,#soltar:hover{border-color:var(--rosa);background:#e0246e14}
+#soltar input{position:absolute;width:1px;height:1px;opacity:0}
+#soltar:focus-within{outline:2px solid var(--ambar)}
+#cdgLista{list-style:none;padding:0;margin:18px 0}
+#cdgLista li{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #333338}
+#cdgLista li>b{flex:1;min-width:180px;overflow-wrap:anywhere}
+#cdgLista .det{color:var(--tenue);font-size:14px}
+#cdgLista .det.mal{color:var(--mal)}
+#cdgLista .det.bien{color:#7ee2a8}
+@media(max-width:640px){#cdg{padding:4px 12px 30px}}

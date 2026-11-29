@@ -239,6 +239,69 @@ def tono_de(i: str):
         return leer(c).get("rango") or tono_cancion(c)
 
 
+cdg_trabajos: dict = {}
+cdg_cola: queue.Queue = queue.Queue()
+
+
+def trabajador_cdg():
+    """Aparte de la cola de canciones: un CDG no necesita la GPU y no debe esperar a una separación."""
+    while True:
+        t, d = cdg_cola.get()
+        try:
+            cdg_trabajos[t]["estado"] = "trabajando"
+            destino = libre(cdg_trabajos[t]["nombre"], ".mp4")
+            motor.cdg_a_mp4(next(d.glob("*.cdg")), next(p for p in d.iterdir() if p.suffix != ".cdg"), destino)
+            cdg_trabajos[t].update(estado="hecho", archivo=destino.name)
+        except Exception as e:
+            traceback.print_exc()
+            cdg_trabajos[t].update(estado="error", error=str(e)[:300])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+@app.post("/api/cdg")
+def nuevo_cdg(nombre: str = Form(...), cdg: UploadFile | None = File(None), audio: UploadFile | None = File(None),
+              zip: UploadFile | None = File(None)):
+    lista_para_guardar()
+    t = uuid.uuid4().hex[:10]
+    d = DIR / "cdg_temporal" / t
+    d.mkdir(parents=True)
+    try:
+        if zip is not None:
+            import zipfile
+            with zipfile.ZipFile(zip.file) as z:
+                miembros = [m for m in z.infolist() if not m.is_dir()]
+                c = [m for m in miembros if m.filename.lower().endswith(".cdg")]
+                a = [m for m in miembros if m.filename.lower().endswith((".mp3", ".wav", ".ogg", ".m4a"))]
+                if len(c) != 1 or len(a) != 1:
+                    raise HTTPException(400, "Ese .zip debe traer un .cdg y su música, y nada más.")
+                for m, ext in ((c[0], ".cdg"), (a[0], Path(a[0].filename).suffix.lower())):
+                    with z.open(m) as o, open(d / f"pista{ext}", "wb") as f:
+                        shutil.copyfileobj(o, f)
+        elif cdg is not None and audio is not None:
+            ext = Path(audio.filename or "").suffix.lower()
+            if ext not in (".mp3", ".wav", ".ogg", ".m4a") or not (cdg.filename or "").lower().endswith(".cdg"):
+                raise HTTPException(400, "Necesito un archivo .cdg y su música en .mp3.")
+            for up, nom in ((cdg, "pista.cdg"), (audio, "pista" + ext)):
+                with open(d / nom, "wb") as f:
+                    shutil.copyfileobj(up.file, f)
+        else:
+            raise HTTPException(400, "Necesito el .cdg y su .mp3, o un .zip con los dos.")
+        if (d / "pista.cdg").stat().st_size < 24 * 300:
+            raise HTTPException(400, "Ese .cdg está vacío o incompleto.")
+    except Exception:
+        shutil.rmtree(d, ignore_errors=True)
+        raise
+    cdg_trabajos[t] = {"nombre": str(nombre).strip()[:120] or "karaoke", "estado": "cola"}
+    cdg_cola.put((t, d))
+    return {"id": t}
+
+
+@app.get("/api/cdg")
+def ver_cdg():
+    return cdg_trabajos
+
+
 @app.get("/api/config")
 def ver_config():
     return {**config(), "existe": DIR.is_dir(), "exportados": str(SAL)}
@@ -518,6 +581,8 @@ if __name__ == "__main__":
             elif leer(p.parent).get("estado") == "lista":
                 cola.put(p.parent)
         threading.Thread(target=trabajador, daemon=True).start()
+        threading.Thread(target=trabajador_cdg, daemon=True).start()
+        shutil.rmtree(DIR / "cdg_temporal", ignore_errors=True)
         if abrir:
             threading.Timer(1.5, webbrowser.open, [url]).start()
         print("Karaoke abierto en", url, "\nCierra esta ventana para apagarlo.")

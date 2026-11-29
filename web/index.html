@@ -13,6 +13,7 @@
 <symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></symbol>
 <symbol id="pausa" viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor"/></symbol>
 <symbol id="pleno" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+<symbol id="disco" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3a9 9 0 0 1 9 9"/></symbol>
 </defs></svg>
 <p id="msg" role="alert" hidden></p>
 <header id="tope">
@@ -22,8 +23,16 @@
     <button id="abrirArchivo"><svg class="i" aria-hidden="true"><use href="#archivo"/></svg>Desde un archivo</button><button id="abrirYt"><svg class="i" aria-hidden="true"><use href="#liga"/></svg>Desde YouTube</button></div></details>
 </header>
 <nav id="lado"><button id="volver" class="aqui"><svg class="i" aria-hidden="true"><use href="#casa"/></svg>Inicio</button><button id="abrirVoces"><svg class="i" aria-hidden="true"><use href="#micro"/></svg>Mi voz</button>
-  <button id="abrirCarpeta"><svg class="i" aria-hidden="true"><use href="#carpeta"/></svg>Carpeta</button><button id="verExportados"><svg class="i" aria-hidden="true"><use href="#bajada"/></svg>Exportados</button></nav>
+  <button id="abrirCarpeta"><svg class="i" aria-hidden="true"><use href="#carpeta"/></svg>Carpeta</button><button id="irCdg"><svg class="i" aria-hidden="true"><use href="#disco"/></svg>CDG a MP4</button><button id="verExportados"><svg class="i" aria-hidden="true"><use href="#bajada"/></svg>Exportados</button></nav>
 <main id="biblioteca"><div id="chips"></div><ul id="lista"></ul></main>
+
+<section id="cdg" hidden>
+  <h1>CDG a MP4</h1>
+  <p class="ayuda">Los karaokes de antes venían en dos archivos: la letra en .cdg y la música en .mp3, con el mismo nombre. Elige los dos, o una carpeta entera, o el .zip que los trae juntos, y salen como video MP4 en «Exportados».</p>
+  <label id="soltar"><input id="cdgArchivos" type="file" multiple accept=".cdg,.mp3,.wav,.ogg,.m4a,.zip"><b>Elige o suelta aquí tus archivos</b><span>.cdg + .mp3 con el mismo nombre, o .zip</span></label>
+  <div class="fila"><button id="cdgCarpeta">Elegir una carpeta completa</button><button id="cdgConvertir" class="fuerte" disabled>Convertir</button></div>
+  <ul id="cdgLista"></ul>
+</section>
 
 <section id="escenario" hidden>
   <div>
@@ -80,15 +89,22 @@
 
 <dialog id="dEfectos"><h2>Efectos de la voz</h2>
   <div class="fila" id="presets"></div>
-  <label class="nivel">Quitar ruido<input type="range" data-ef="ruido" min="0" max="100" step="1"><output></output></label>
-  <label class="nivel">Graves<input type="range" data-ef="graves" min="-10" max="10" step="1"><output></output></label>
-  <label class="nivel">Agudos<input type="range" data-ef="agudos" min="-10" max="10" step="1"><output></output></label>
-  <label class="nivel">Cuerpo<input type="range" data-ef="cuerpo" min="0" max="100" step="1"><output></output></label>
-  <label class="nivel">Coro<input type="range" data-ef="coro" min="0" max="100" step="1"><output></output></label>
-  <label class="nivel">Eco<input type="range" data-ef="eco" min="0" max="100" step="1"><output></output></label>
-  <label class="nivel">Tiempo del eco (ms)<input type="range" data-ef="eco_ms" min="80" max="600" step="1"><output></output></label>
-  <label class="nivel">Reverberación<input type="range" data-ef="reverb" min="0" max="100" step="1"><output></output></label>
-  <label class="nivel">Tamaño del salón<input type="range" data-ef="salon" min="0" max="100" step="1"><output></output></label>
+  <div class="rack">
+    <section><h3>Voz</h3><div class="perillas">
+    <div class="perilla"><input type="range" class="oculto" tabindex="-1" aria-hidden="true" data-ef="ruido" min="0" max="100" step="1"><output></output><div class="giro" role="slider" tabindex="0" aria-label="Quitar ruido" data-unidad=""></div><span>Quitar ruido</span></div>
+    <div class="perilla"><input type="range" class="oculto" tabindex="-1" aria-hidden="true" data-ef="graves" min="-10" max="10" step="1"><output></output><div class="giro" role="slider" tabindex="0" aria-label="Graves" data-unidad=" dB"></div><span>Graves</span></div>
+    <div class="perilla"><input type="range" class="oculto" tabindex="-1" aria-hidden="true" data-ef="agudos" min="-10" max="10" step="1"><output></output><div class="giro" role="slider" tabindex="0" aria-label="Agudos" data-unidad=" dB"></div><span>Agudos</span></div>
+    <div class="perilla"><input type="range" class="oculto" tabindex="-1" aria-hidden="true" data-ef="cuerpo" min="0" max="100" step="1"><output></output><div class="giro" role="slider" tabindex="0" aria-label="Cuerpo" data-unidad=""></div><span>Cuerpo</span></div>
+    <div class="perilla"><input type="range" class="oculto" tabindex="-1" aria-hidden="true" data-ef="coro" min="0" max="100" step="1"><output></output><div class="giro" role="slider" tabindex="0" aria-label="Coro" data-unidad=""></div><span>Coro</span></div>
+    </div></section>
+    <section><h3>Espacio</h3><div class="perillas">
+    <div class="perilla"><input type="range" class="oculto" tabindex="-1" aria-hidden="true" data-ef="eco" min="0" max="100" step="1"><output></output><div class="giro" role="slider" tabindex="0" aria-label="Eco" data-unidad=""></div><span>Eco</span></div>
+    <div class="perilla"><input type="range" class="oculto" tabindex="-1" aria-hidden="true" data-ef="eco_ms" min="80" max="600" step="1"><output></output><div class="giro" role="slider" tabindex="0" aria-label="Tiempo del eco" data-unidad=" ms"></div><span>Tiempo del eco</span></div>
+    <div class="perilla"><input type="range" class="oculto" tabindex="-1" aria-hidden="true" data-ef="reverb" min="0" max="100" step="1"><output></output><div class="giro" role="slider" tabindex="0" aria-label="Reverberación" data-unidad=""></div><span>Reverberación</span></div>
+    <div class="perilla"><input type="range" class="oculto" tabindex="-1" aria-hidden="true" data-ef="salon" min="0" max="100" step="1"><output></output><div class="giro" role="slider" tabindex="0" aria-label="Tamaño del salón" data-unidad=""></div><span>Tamaño del salón</span></div>
+    </div></section>
+  </div>
+  <p class="ayuda">Gira cada perilla arrastrando hacia arriba o abajo, con la rueda del mouse o con las flechas. Doble clic la regresa a como estaba.</p>
   <audio id="efAudio" controls hidden></audio><p class="error"></p>
   <div class="fila"><button class="fuerte" id="efOir">Escuchar</button><button id="efListo">Listo</button></div></dialog>
 
